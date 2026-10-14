@@ -1,0 +1,74 @@
+@reference "../index.css";
+
+.prayer-schedule { @apply flex flex-col gap-6 max-w-lg mx-auto bg-slate-50 min-h-screen pb-16; animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.prayer-schedule__header { @apply flex justify-between items-center px-4 h-16 bg-white border-b border-slate-200 sticky top-0 z-10; }
+.prayer-schedule__header-button { @apply p-2 hover:bg-slate-50 rounded-full text-emerald-700 transition-colors cursor-pointer; }
+.prayer-schedule__header-icon { @apply w-5 h-5; }
+.prayer-schedule__title { @apply text-xs font-bold text-emerald-700 uppercase tracking-widest; }
+.prayer-schedule__notification { @apply bg-emerald-700 text-white py-3.5 px-5 rounded-2xl text-xs font-bold text-center mx-5 shadow-md flex items-center justify-center gap-2 animate-bounce; }
+.prayer-schedule__notification-icon { @apply w-4 h-4; }
+.prayer-schedule__hero { @apply bg-emerald-900 rounded-3xl p-6 text-white shadow-lg relative overflow-hidden mx-5 border border-emerald-950; }
+.prayer-schedule__flourish { @apply absolute top-0 right-0 p-8 opacity-5 pointer-events-none; }
+.prayer-schedule__hero-content { @apply relative z-10 space-y-4; }
+.prayer-schedule__hero-heading { @apply flex justify-between items-start; }
+.prayer-schedule__next-label { @apply text-emerald-300 font-bold text-[9px] uppercase tracking-widest; }
+.prayer-schedule__next-name { @apply text-3xl font-black mt-0.5 tracking-tight; }
+.prayer-schedule__city-switch { @apply flex bg-white/10 backdrop-blur-md rounded-xl p-0.5 border border-white/5 shadow-sm; }
+.prayer-schedule__city-button { @apply px-3 py-1 text-[10px] font-bold rounded-lg transition-all text-emerald-200 hover:text-white; }
+.prayer-schedule__city-button--active { @apply bg-white text-emerald-950; }
+.prayer-schedule__countdown { @apply space-y-1; }
+.prayer-schedule__countdown-time { @apply text-4xl font-extrabold tracking-tight text-white font-mono; }
+.prayer-schedule__countdown-caption { @apply text-xs text-emerald-200; }
+.prayer-schedule__hero-actions { @apply flex gap-3 pt-2; }
+.prayer-schedule__action-button { @apply grow font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md text-[10px] uppercase tracking-wider cursor-pointer; }
+.prayer-schedule__qibla-button { @apply bg-white text-emerald-950 hover:bg-slate-50 border border-transparent; }
+.prayer-schedule__azan-button { @apply border border-white/20; }
+.prayer-schedule__azan-button--enabled { @apply bg-emerald-800 text-white; }
+.prayer-schedule__azan-button--muted { @apply bg-white/10 text-white; }
+.prayer-schedule__action-icon { @apply w-4 h-4 text-emerald-700; }
+.prayer-schedule__action-icon--azan { @apply text-amber-400; }
+.prayer-schedule__action-icon--muted { @apply text-white; }
+.prayer-schedule__action-icon--calibrating { @apply animate-spin; }
+.prayer-schedule__schedule { @apply space-y-4 px-5; }
+.prayer-schedule__section-heading { @apply flex justify-between items-center; }
+.prayer-schedule__section-labels { @apply flex flex-col; }
+.prayer-schedule__section-title { @apply text-xs font-bold uppercase tracking-widest text-slate-400; }
+.prayer-schedule__hijri-date { @apply text-[10px] text-emerald-700 font-bold uppercase tracking-widest mt-0.5; }
+.prayer-schedule__date { @apply flex items-center gap-1.5 text-xs font-bold text-slate-400 uppercase tracking-widest; }
+.prayer-schedule__refresh { @apply w-3.5 h-3.5 animate-spin text-emerald-700; }
+.prayer-schedule__prayer-list { @apply grid grid-cols-1 gap-2.5; }
+.prayer-schedule__prayer { @apply flex justify-between items-center p-4 rounded-3xl border transition-all bg-white border-slate-100 shadow-sm; }
+.prayer-schedule__prayer--upcoming { @apply bg-emerald-50 border-2 border-emerald-600 scale-[1.01]; }
+.prayer-schedule__prayer-details { @apply flex items-center gap-4; }
+.prayer-schedule__prayer-emoji { @apply w-10 h-10 rounded-full flex items-center justify-center text-lg bg-slate-50 text-slate-500 border border-slate-100; }
+.prayer-schedule__prayer-emoji--upcoming { @apply bg-emerald-700 text-white shadow-sm; }
+.prayer-schedule__prayer-name { @apply font-bold text-sm text-slate-800; }
+.prayer-schedule__prayer-name--upcoming { @apply text-emerald-800; }
+.prayer-schedule__prayer-time { @apply block font-bold text-sm text-slate-600; }
+.prayer-schedule__prayer-time--upcoming { @apply text-emerald-800; }
+.prayer-schedule__upcoming-label { @apply text-[9px] uppercase font-bold text-emerald-600 tracking-wider; }
+.prayer-schedule__nearby { @apply space-y-4 px-5; }
+.prayer-schedule__nearby-link { @apply text-xs text-emerald-700 font-bold cursor-pointer hover:underline uppercase tracking-wider; }
+.prayer-schedule__map { @apply relative w-full h-64 rounded-3xl overflow-hidden shadow-sm border border-slate-200; }
+.prayer-schedule__map-image { @apply w-full h-full object-cover; }
+.prayer-schedule__map-center { @apply absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2; }
+.prayer-schedule__pin-pulse { @apply absolute inset-0 bg-emerald-500/20 animate-ping rounded-full; }
+.prayer-schedule__mosque-pin { @apply w-10 h-10 bg-emerald-700 rounded-full flex items-center justify-center text-white border-2 border-white shadow-lg relative z-10; }
+.prayer-schedule__mosque-card { @apply absolute bottom-4 left-4 right-4 bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-md border border-slate-100 flex items-center justify-between; }
+.prayer-schedule__mosque-details { @apply flex items-center gap-3; }
+.prayer-schedule__mosque-image-frame { @apply w-12 h-12 rounded-xl overflow-hidden shrink-0; }
+.prayer-schedule__mosque-image { @apply w-full h-full object-cover; }
+.prayer-schedule__mosque-name { @apply font-bold text-slate-800 text-sm leading-tight; }
+.prayer-schedule__mosque-distance { @apply flex items-center gap-1 text-[11px] text-slate-500 font-semibold mt-0.5; }
+.prayer-schedule__navigation-icon { @apply w-3 h-3 text-emerald-700; }
+.prayer-schedule__map-link { @apply bg-emerald-700 text-white p-2.5 rounded-xl shadow-md hover:bg-emerald-800 transition-all cursor-pointer; }
+.prayer-schedule__map-link-icon { @apply w-4 h-4; }
+.prayer-schedule__api-note { @apply mx-5 bg-emerald-50/50 border border-emerald-100/60 rounded-2xl p-4 text-emerald-800 space-y-2; }
+.prayer-schedule__api-heading { @apply flex items-center gap-2 font-bold text-xs text-emerald-900; }
+.prayer-schedule__api-icon { @apply w-4 h-4 text-emerald-700 shrink-0; }
+.prayer-schedule__api-copy { @apply text-[11px] leading-relaxed; }
+.prayer-schedule__api-detail { @apply text-[10px] leading-relaxed text-emerald-700; }
+.prayer-schedule__api-emphasis { @apply font-bold; }
+.prayer-schedule__time-alignment { @apply text-right; }
+.prayer-schedule__nearby-heading { @apply flex justify-between items-center; }
+.prayer-schedule__pin-wrap { @apply relative; }

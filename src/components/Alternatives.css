@@ -1,0 +1,38 @@
+@reference "../index.css";
+
+.alternatives { @apply flex flex-col gap-6 max-w-lg mx-auto bg-slate-50 min-h-screen pb-24 relative; animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.alternatives__header { @apply sticky top-0 z-10 bg-white border-b border-slate-200 flex items-center justify-between px-4 h-16 shadow-sm; }
+.alternatives__header-group { @apply flex items-center gap-3; }
+.alternatives__back-button { @apply p-2 hover:bg-slate-50 rounded-full text-emerald-700 cursor-pointer; }
+.alternatives__icon { @apply w-5 h-5; }
+.alternatives__title { @apply text-xs font-bold text-emerald-700 uppercase tracking-widest; }
+.alternatives__notification-button { @apply p-2 hover:bg-slate-50 rounded-full text-slate-400 hover:text-slate-600 cursor-pointer; }
+.alternatives__toast { @apply bg-emerald-700 text-white py-3.5 px-5 rounded-2xl text-xs font-bold text-center mx-5 shadow-lg flex items-center justify-center gap-2 animate-bounce; }
+.alternatives__toast-icon { @apply w-4 h-4; }
+.alternatives__content { @apply px-5 space-y-6; }
+.alternatives__summary { @apply bg-white rounded-3xl p-5 shadow-sm border border-slate-100; }
+.alternatives__summary-heading { @apply flex justify-between items-start mb-4; }
+.alternatives__eyebrow { @apply text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-1; }
+.alternatives__old-choice { @apply text-sm text-slate-400 line-through; }
+.alternatives__selection-badge { @apply bg-amber-100 px-3 py-1 rounded-full text-[9px] font-bold text-amber-800 uppercase tracking-wider; }
+.alternatives__target { @apply flex items-center gap-3; }
+.alternatives__target-marker { @apply h-10 w-1 bg-emerald-700 rounded-full; }
+.alternatives__target-label { @apply text-[9px] font-bold text-emerald-700 uppercase tracking-widest block; }
+.alternatives__target-value { @apply text-lg font-bold text-slate-800; }
+.alternatives__list { @apply space-y-4; }
+.alternatives__list-title { @apply text-xs font-bold text-slate-400 uppercase tracking-widest px-1; }
+.alternatives__cards { @apply flex flex-col gap-3; }
+.alternatives__card { @apply bg-white rounded-3xl p-5 shadow-sm border transition-all flex flex-col gap-4 border-slate-100; }
+.alternatives__card--selected { @apply border-2 border-emerald-600 scale-[1.01]; }
+.alternatives__card-heading { @apply flex justify-between items-start; }
+.alternatives__name { @apply text-sm font-bold text-slate-800; }
+.alternatives__savings { @apply text-emerald-700 text-xs font-bold mt-0.5; }
+.alternatives__cost { @apply text-sm font-black text-slate-800; }
+.alternatives__tags { @apply flex gap-2; }
+.alternatives__tag { @apply bg-slate-50 text-slate-500 text-[9px] font-bold px-2.5 py-1 rounded-full uppercase border border-slate-100; }
+.alternatives__swap-button { @apply w-full bg-emerald-700 hover:bg-emerald-800 text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors active:scale-95 shadow-md cursor-pointer font-sans; }
+.alternatives__swap-icon { @apply w-3.5 h-3.5; }
+.alternatives__info { @apply bg-emerald-50/50 border border-emerald-100/50 rounded-2xl p-4 flex gap-3 text-emerald-800; }
+.alternatives__info-icon { @apply w-5 h-5 text-emerald-700 shrink-0 mt-0.5; }
+.alternatives__info-copy { @apply text-[11px] leading-relaxed; }
+.alternatives__info-emphasis { @apply font-bold; }

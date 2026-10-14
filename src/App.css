@@ -1,0 +1,160 @@
+@reference "./index.css";
+
+.app-shell {
+  @apply min-h-screen bg-[#f8f9fa] flex flex-col font-sans relative antialiased max-w-7xl mx-auto;
+}
+
+.app-header {
+  @apply sticky top-0 bg-white shadow-sm border-b border-[#bccac0]/25 h-16 px-5 flex items-center justify-between z-30;
+}
+
+.app-header__brand,
+.app-header__actions {
+  @apply flex items-center gap-3;
+}
+
+.app-header__actions {
+  @apply gap-2;
+}
+
+.app-icon-button {
+  @apply p-2 rounded-full hover:bg-[#f3f4f5] text-[#3d4a42] transition-colors;
+}
+
+.app-icon-button--menu {
+  @apply -ml-2;
+}
+
+.app-icon-button--share {
+  @apply text-[#3d4a42];
+}
+
+.app-icon-button--notifications {
+  @apply -mr-2 relative;
+}
+
+.app-icon-button--notifications-enabled {
+  @apply text-[#006948];
+}
+
+.app-icon-button--notifications-muted {
+  @apply text-[#3d4a42];
+}
+
+.app-brand {
+  @apply font-headline text-xl font-extrabold text-[#006948] tracking-tight;
+}
+
+.app-icon {
+  @apply w-5 h-5;
+}
+
+.notification-dot {
+  @apply absolute top-2 right-2 w-2 h-2 bg-[#ba1a1a] rounded-full;
+}
+
+.app-toast {
+  @apply fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-[#191c1d] text-white px-4 py-2.5 rounded-full shadow-lg text-xs font-bold flex items-center gap-2 animate-bounce;
+}
+
+.app-toast__icon {
+  @apply w-4 h-4 text-[#85f8c4];
+}
+
+.sidebar-overlay {
+  @apply fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex;
+  animation: fadeIn 0.3s ease-out forwards;
+}
+
+.sidebar-panel {
+  @apply w-72 bg-white h-full p-6 flex flex-col gap-6;
+  animation: scaleUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.sidebar-header {
+  @apply flex justify-between items-center border-b border-[#bccac0]/15 pb-4;
+}
+
+.sidebar-title {
+  @apply font-extrabold text-lg text-[#006948];
+}
+
+.sidebar-close {
+  @apply p-1 rounded-full hover:bg-[#f3f4f5];
+}
+
+.sidebar-icon {
+  @apply w-4 h-4 text-[#006948];
+}
+
+.sidebar-links {
+  @apply flex flex-col gap-4 text-xs font-bold text-[#3d4a42];
+}
+
+.sidebar-concept {
+  @apply bg-[#00855d]/10 p-4 rounded-2xl flex flex-col gap-2;
+}
+
+.sidebar-concept__title {
+  @apply text-[#006948];
+}
+
+.sidebar-concept__description {
+  @apply font-medium text-[11px] text-[#3d4a42] leading-relaxed;
+}
+
+.sidebar-link {
+  @apply p-3 rounded-xl hover:bg-[#f3f4f5] flex items-center justify-between;
+}
+
+.sidebar-footer {
+  @apply mt-auto border-t border-[#bccac0]/15 pt-4 text-[10px] text-[#3d4a42] font-semibold text-center;
+}
+
+.sidebar-backdrop {
+  @apply flex-1;
+}
+
+.app-main {
+  @apply grow px-5 py-6 pb-28;
+}
+
+.assistant-fab {
+  @apply fixed bottom-24 right-5 bg-linear-to-tr from-[#006948] to-[#286652] text-white p-4 rounded-2xl shadow-lg shadow-[#006948]/20 flex items-center justify-center hover:scale-105 active:scale-95 transition-all duration-300 z-40;
+}
+
+.assistant-fab__icon {
+  @apply w-5 h-5 text-[#f6df84];
+}
+
+.assistant-fab:hover .assistant-fab__icon {
+  animation: var(--animate-pulse);
+}
+
+.assistant-overlay {
+  @apply fixed inset-0 bg-black/45 backdrop-blur-xs z-50 flex items-center justify-center p-4;
+}
+
+.bottom-nav {
+  @apply fixed bottom-0 left-0 right-0 max-w-7xl mx-auto z-30 bg-white border-t border-[#bccac0]/25 shadow-md flex justify-around items-center px-4 pb-5 pt-2 rounded-t-2xl;
+}
+
+.tab-button {
+  @apply flex flex-col items-center justify-center py-1.5 px-3 rounded-xl transition-all duration-200 active:scale-90;
+}
+
+.tab-button--active {
+  @apply bg-[#00855d]/10 text-[#006948] font-bold;
+}
+
+.tab-button--inactive {
+  @apply text-[#3d4a42] hover:text-[#006948];
+}
+
+.tab-button__icon {
+  @apply w-5 h-5;
+}
+
+.tab-button__label {
+  @apply text-[10px] font-bold mt-1 tracking-wide;
+}

@@ -1,0 +1,89 @@
+@reference "../index.css";
+
+.explore { @apply flex flex-col gap-6 relative; }
+.explore__detail-overlay { @apply fixed inset-0 bg-slate-50 z-50 overflow-y-auto pb-32; animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.explore__detail-header { @apply sticky top-0 bg-white/95 backdrop-blur-md z-40 border-b border-slate-200; }
+.explore__detail-header-inner { @apply flex justify-between items-center px-5 h-16 max-w-2xl mx-auto; }
+.explore__icon-button { @apply p-2 rounded-full hover:bg-slate-50 text-emerald-700 transition-colors; }
+.explore__icon-button--left { @apply -ml-2; }
+.explore__icon-button--right { @apply -mr-2 text-slate-500; }
+.explore__icon { @apply w-5 h-5; }
+.explore__detail-brand { @apply font-bold text-base text-emerald-700 tracking-tight; }
+.explore__detail-content { @apply max-w-2xl mx-auto px-5 py-6 flex flex-col gap-6; }
+.explore__hero { @apply relative w-full h-[320px] md:h-[400px] overflow-hidden rounded-3xl shadow-md; }
+.explore__hero-image { @apply w-full h-full object-cover; }
+.explore__hero-shade { @apply absolute inset-0 bg-linear-to-t from-slate-950/85 via-slate-950/20 to-transparent; }
+.explore__hero-caption { @apply absolute bottom-0 left-0 p-6 w-full text-white; }
+.explore__badges { @apply flex flex-wrap gap-2 mb-3; }
+.explore__halal-badge { @apply inline-flex items-center gap-1 bg-emerald-700 text-white px-3 py-1.5 rounded-full text-[10px] font-bold tracking-wider uppercase; }
+.explore__prayer-badge { @apply inline-flex items-center gap-1 bg-amber-50 border border-amber-200/50 text-amber-700 px-3 py-1.5 rounded-full text-[10px] font-bold tracking-wider uppercase; }
+.explore__badge-icon { @apply w-3.5 h-3.5; }
+.explore__place-name { @apply text-3xl font-black tracking-tight; }
+.explore__place-location { @apply flex items-center gap-1.5 text-white/90 text-xs mt-1.5 font-semibold; }
+.explore__location-pin { @apply w-3.5 h-3.5 text-emerald-500; }
+.explore__about { @apply bg-white rounded-3xl p-6 border border-slate-100 shadow-sm; }
+.explore__about-title { @apply text-slate-800 font-bold text-base mb-2.5; }
+.explore__about-copy { @apply text-slate-500 text-xs leading-relaxed whitespace-pre-line; }
+.explore__detail-grid { @apply grid grid-cols-1 md:grid-cols-2 gap-4; }
+.explore__detail-card { @apply bg-white p-6 rounded-3xl border border-slate-100 shadow-sm; }
+.explore__detail-card-title { @apply flex items-center gap-2 text-emerald-700 mb-3 font-bold text-xs uppercase tracking-widest; }
+.explore__detail-card-icon { @apply w-4 h-4; }
+.explore__cost-list { @apply space-y-2.5 text-xs text-slate-500; }
+.explore__cost-row { @apply flex justify-between items-baseline border-b border-slate-100 pb-1.5; }
+.explore__cost-row--last { @apply border-0 pb-0; }
+.explore__cost-label { @apply font-bold text-slate-800; }
+.explore__child-cost { @apply font-bold text-emerald-700; }
+.explore__hours { @apply space-y-1 text-xs text-slate-500; }
+.explore__hours-row { @apply flex justify-between items-baseline font-bold text-slate-800; }
+.explore__last-entry { @apply text-[10px] text-amber-800 mt-4 font-semibold flex items-center gap-1 bg-amber-50 border border-amber-100 px-2.5 py-1.5 rounded-xl w-fit; }
+.explore__map-section { @apply flex flex-col gap-3; }
+.explore__section-heading { @apply flex justify-between items-center; }
+.explore__map-title { @apply text-slate-800 font-bold text-base; }
+.explore__directions { @apply text-xs text-emerald-700 font-bold flex items-center gap-1 hover:underline; }
+.explore__directions-icon { @apply w-3.5 h-3.5; }
+.explore__map { @apply rounded-3xl overflow-hidden h-48 relative border border-slate-200 shadow-inner; }
+.explore__map-image { @apply w-full h-full object-cover; }
+.explore__map-pin-wrap { @apply absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2; }
+.explore__map-pin { @apply w-10 h-10 bg-emerald-700 border-2 border-white rounded-full flex items-center justify-center text-white shadow-lg animate-pulse; }
+.explore__map-pin-icon { @apply w-5 h-5; }
+.explore__add-action { @apply fixed bottom-6 left-1/2 -translate-x-1/2 w-full max-w-sm px-5 z-50; }
+.explore__add-button { @apply w-full py-4 rounded-xl font-bold text-xs uppercase tracking-wider shadow-lg active:scale-95 transition-all duration-300 flex items-center justify-center gap-2 bg-emerald-700 text-white hover:bg-emerald-800; }
+.explore__add-button--success { @apply bg-emerald-800; }
+.explore__add-icon { @apply w-5 h-5; }
+.explore__added-icon { @apply w-5 h-5 animate-bounce; }
+.explore__calendar-icon { @apply w-5 h-5; }
+.explore__main-section { @apply flex flex-col gap-3; }
+.explore__heading { @apply text-2xl font-black text-slate-800 tracking-tight; }
+.explore__search { @apply relative; }
+.explore__search-icon { @apply absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5; }
+.explore__search-input { @apply w-full h-14 pl-12 pr-12 rounded-2xl border border-slate-200 bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 outline-none transition-all text-xs font-semibold shadow-inner text-slate-800; }
+.explore__filter-button { @apply absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl transition-colors bg-slate-50 text-slate-500 hover:bg-slate-100; }
+.explore__filter-button--open { @apply bg-emerald-50 text-emerald-700; }
+.explore__filter-icon { @apply w-4 h-4; }
+.explore__filter-panel { @apply p-5 bg-white border border-slate-100 rounded-3xl flex flex-col gap-3 shadow-sm; animation: fadeIn 0.3s ease-out forwards; }
+.explore__filter-title { @apply text-xs font-bold text-slate-800 uppercase tracking-widest; }
+.explore__tags { @apply flex flex-wrap gap-1.5; }
+.explore__tag-button { @apply bg-slate-50 px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-600 border border-slate-100 hover:border-emerald-600 transition-colors; }
+.explore__categories { @apply flex gap-2 overflow-x-auto pb-2 scrollbar-none; }
+.explore__category { @apply shrink-0 px-5 py-3 rounded-full text-xs font-bold uppercase tracking-wider transition-all duration-200 active:scale-95 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50; }
+.explore__category--selected { @apply bg-emerald-700 text-white shadow-md border-emerald-700; }
+.explore__trending { @apply space-y-4; }
+.explore__trending-heading { @apply flex items-center justify-between; }
+.explore__trending-title { @apply font-bold text-lg text-slate-800; }
+.explore__view-all { @apply text-xs text-emerald-700 font-bold cursor-pointer hover:underline uppercase tracking-wider; }
+.explore__empty { @apply p-8 text-center bg-white border border-dashed border-slate-200 rounded-3xl text-slate-500 text-xs font-semibold; }
+.explore__place-grid { @apply grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4; }
+.explore__place-card { @apply relative overflow-hidden rounded-3xl bg-white border border-slate-100 shadow-sm cursor-pointer transition-all duration-300 hover:shadow-md hover:-translate-y-0.5; }
+.explore__place-card--featured { @apply md:col-span-2 md:row-span-2; }
+.explore__place-card-image-wrap { @apply relative w-full h-48; }
+.explore__place-card-image-wrap--featured { @apply h-64 sm:h-80 md:h-full; }
+.explore__place-card-image { @apply w-full h-full object-cover transition-transform duration-500; }
+.explore__place-card:hover .explore__place-card-image { @apply scale-105; }
+.explore__place-card-shade { @apply absolute inset-0 bg-linear-to-t from-slate-950/85 via-slate-950/20 to-transparent; }
+.explore__place-card-caption { @apply absolute bottom-0 left-0 p-5 w-full flex flex-col justify-end text-white; }
+.explore__place-card-badges { @apply flex flex-wrap gap-1.5 mb-2; }
+.explore__place-category { @apply bg-amber-500 text-slate-950 text-[9px] font-bold px-2 py-1 rounded uppercase tracking-widest; }
+.explore__place-tag { @apply bg-emerald-600/90 text-white text-[9px] font-bold px-2 py-1 rounded flex items-center gap-0.5 uppercase tracking-widest; }
+.explore__place-card-title { @apply text-xl font-bold tracking-tight; }
+.explore__place-card-location { @apply text-xs text-white/80 mt-1 flex items-center gap-1 font-semibold; }
+.explore__place-card-pin { @apply w-3.5 h-3.5 text-emerald-400; }

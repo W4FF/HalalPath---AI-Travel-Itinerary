@@ -1,0 +1,13 @@
+{
+  "version": 1.1,
+  "atDirectives": [
+    {
+      "name": "@apply",
+      "description": "Applies Tailwind CSS utility classes to this CSS rule."
+    },
+    {
+      "name": "@reference",
+      "description": "Loads Tailwind theme and utility definitions for this stylesheet without emitting duplicate CSS."
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+@reference "../index.css";
+
+.ai-chat { @apply flex flex-col h-[85vh] md:h-[75vh] bg-slate-50 max-w-lg mx-auto rounded-3xl overflow-hidden shadow-xl border border-slate-200; animation: scaleUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.ai-chat__header { @apply flex justify-between items-center px-4 h-16 bg-white border-b border-slate-200 shrink-0; }
+.ai-chat__back-button { @apply p-2 hover:bg-slate-50 rounded-full text-emerald-700 transition-colors cursor-pointer; }
+.ai-chat__icon { @apply w-5 h-5; }
+.ai-chat__identity { @apply text-center; }
+.ai-chat__title { @apply text-xs font-bold uppercase tracking-widest text-emerald-800; }
+.ai-chat__subtitle { @apply text-[10px] text-slate-400 font-bold uppercase tracking-wider; }
+.ai-chat__avatar { @apply w-9 h-9 bg-emerald-50 text-emerald-700 rounded-full flex items-center justify-center font-bold; }
+.ai-chat__avatar-icon { @apply w-4 h-4; }
+.ai-chat__toast { @apply absolute top-20 left-1/2 -translate-x-1/2 z-50 bg-emerald-800 text-white px-4 py-2.5 rounded-full shadow-lg text-xs font-bold flex items-center gap-1.5 animate-bounce; }
+.ai-chat__toast-icon { @apply w-4 h-4; }
+.ai-chat__messages { @apply grow overflow-y-auto p-4 space-y-4; }
+.ai-chat__message-row { @apply flex flex-col w-full; }
+.ai-chat__message-row--user { @apply items-end; }
+.ai-chat__message-row--assistant { @apply items-start; }
+.ai-chat__bubble { @apply max-w-[85%] rounded-2xl p-4 shadow-sm text-xs leading-relaxed; }
+.ai-chat__bubble--user { @apply bg-emerald-700 text-white rounded-tr-none; }
+.ai-chat__bubble--assistant { @apply bg-white border border-slate-100 text-slate-800 rounded-tl-none; }
+.ai-chat__suggestion-label { @apply flex items-center gap-1.5 text-emerald-700 font-bold uppercase tracking-widest text-[9px] mb-2; }
+.ai-chat__suggestion-icon { @apply w-3.5 h-3.5 animate-pulse; }
+.ai-chat__message-copy { @apply font-sans text-slate-700 leading-relaxed; }
+.ai-chat__plan-grid { @apply grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4; }
+.ai-chat__plan-card { @apply p-3 rounded-xl border border-slate-100 bg-slate-50; }
+.ai-chat__plan-card--lunch { @apply bg-amber-50 border-amber-100; }
+.ai-chat__plan-card--prayer { @apply bg-emerald-50 border-emerald-100; }
+.ai-chat__plan-meta { @apply flex justify-between items-center text-[9px] text-slate-400 font-bold uppercase tracking-wider mb-1; }
+.ai-chat__plan-meta--lunch { @apply text-amber-700; }
+.ai-chat__plan-meta--prayer { @apply text-emerald-700; }
+.ai-chat__plan-title { @apply font-bold text-slate-800 text-xs; }
+.ai-chat__plan-title--prayer { @apply text-emerald-800; }
+.ai-chat__plan-description { @apply text-[10px] text-slate-500 leading-relaxed mt-0.5 font-medium; }
+.ai-chat__plan-description--lunch { @apply text-amber-900; }
+.ai-chat__plan-description--prayer { @apply text-emerald-900; }
+.ai-chat__plan-actions { @apply flex flex-wrap gap-2 mt-4 pt-3 border-t border-slate-100; }
+.ai-chat__action-button { @apply font-bold py-2 px-4 rounded-full text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer; }
+.ai-chat__action-button--integrate { @apply bg-emerald-700 hover:bg-emerald-800 text-white shadow-md; }
+.ai-chat__action-button--adjust { @apply border border-slate-200 text-slate-500 hover:bg-slate-100; }
+.ai-chat__action-icon { @apply w-3.5 h-3.5; }
+.ai-chat__timestamp { @apply text-[9px] text-slate-400 mt-1 font-bold uppercase tracking-wider mx-1.5; }
+.ai-chat__input-area { @apply p-3 bg-white border-t border-slate-100 shrink-0; }
+.ai-chat__input-row { @apply relative flex items-center; }
+.ai-chat__input { @apply w-full bg-slate-50 border border-slate-200 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 rounded-full py-3.5 pl-4 pr-12 text-xs font-semibold outline-none shadow-inner text-slate-700; }
+.ai-chat__send-button { @apply absolute right-1.5 w-10 h-10 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center transition-all shadow-md active:scale-90 cursor-pointer; }
+.ai-chat__send-icon { @apply w-4 h-4 rotate-45; }

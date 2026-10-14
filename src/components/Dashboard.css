@@ -1,0 +1,205 @@
+@reference "../index.css";
+
+.dashboard {
+  @apply flex flex-col gap-6;
+}
+
+.dashboard__intro {
+  @apply flex flex-col gap-1;
+}
+
+.dashboard__greeting {
+  @apply text-xs font-semibold uppercase tracking-widest text-emerald-700;
+}
+
+.dashboard__name {
+  @apply text-3xl font-extrabold text-slate-800 tracking-tight;
+}
+
+.dashboard__location {
+  @apply text-xs text-slate-500 font-medium;
+}
+
+.dashboard__highlights {
+  @apply grid grid-cols-1 md:grid-cols-2 gap-4;
+}
+
+.dashboard__card {
+  @apply cursor-pointer bg-white rounded-3xl p-6 shadow-sm border border-slate-100 flex flex-col justify-between transition-all duration-300 hover:shadow-md hover:-translate-y-0.5;
+}
+
+.dashboard__prayer-card {
+  @apply relative overflow-hidden;
+}
+
+.dashboard__mosque-flourish {
+  @apply absolute -top-4 -right-4 text-emerald-900/5 transform transition-transform duration-500 pointer-events-none;
+}
+
+.dashboard__prayer-card:hover .dashboard__mosque-flourish {
+  @apply scale-110;
+}
+
+.dashboard__card-heading {
+  @apply flex items-center gap-2 mb-4 relative z-10;
+}
+
+.dashboard__icon--prayer {
+  @apply w-5 h-5 text-emerald-700;
+}
+
+.dashboard__eyebrow {
+  @apply text-xs font-bold text-slate-400 uppercase tracking-widest;
+}
+
+.dashboard__prayer-details {
+  @apply relative z-10 grow flex flex-col justify-end;
+}
+
+.dashboard__prayer-name {
+  @apply text-xl font-bold text-slate-800 mb-1;
+}
+
+.dashboard__time-row {
+  @apply flex items-baseline gap-1;
+}
+
+.dashboard__prayer-time {
+  @apply text-4xl tracking-tight text-emerald-700 font-black;
+}
+
+.dashboard__period {
+  @apply text-sm text-slate-500 font-semibold;
+}
+
+.dashboard__countdown {
+  @apply mt-2 text-xs text-emerald-600 font-bold;
+}
+
+.dashboard__mosque-location {
+  @apply mt-4 inline-flex items-center gap-1.5 bg-slate-50 text-xs text-slate-600 w-fit px-3 py-1.5 rounded-full hover:bg-slate-100 transition-colors border border-slate-100;
+}
+
+.dashboard__location-icon {
+  @apply w-3.5 h-3.5 text-emerald-600;
+}
+
+.dashboard__budget-heading {
+  @apply flex items-center justify-between mb-4;
+}
+
+.dashboard__budget-label {
+  @apply flex items-center gap-2;
+}
+
+.dashboard__budget-icon {
+  @apply w-5 h-5 text-amber-600;
+}
+
+.dashboard__budget-status {
+  @apply text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-100 px-2.5 py-1 rounded-full uppercase tracking-wider;
+}
+
+.dashboard__budget-details {
+  @apply grow flex flex-col justify-end;
+}
+
+.dashboard__budget-amount {
+  @apply flex items-baseline gap-1.5 mb-2;
+}
+
+.dashboard__budget-total {
+  @apply text-3xl font-black text-slate-800;
+}
+
+.dashboard__budget-subtitle {
+  @apply text-xs text-slate-500 font-medium;
+}
+
+.dashboard__progress-track {
+  @apply w-full bg-slate-100 h-2.5 rounded-full mb-3 overflow-hidden shadow-inner;
+}
+
+.dashboard__progress-value {
+  @apply bg-emerald-600 h-full rounded-full transition-all duration-500;
+}
+
+.dashboard__budget-summary {
+  @apply text-xs text-slate-500 flex justify-between font-bold;
+}
+
+.dashboard__next-up {
+  @apply bg-white rounded-3xl shadow-sm border border-slate-100 flex flex-col overflow-hidden transition-all duration-300 hover:shadow-md;
+}
+
+.dashboard__image-banner {
+  @apply h-48 bg-slate-100 relative w-full overflow-hidden;
+}
+
+.dashboard__image {
+  @apply w-full h-full object-cover transform transition-transform duration-700;
+}
+
+.dashboard__image-banner:hover .dashboard__image {
+  @apply scale-105;
+}
+
+.dashboard__image-shade {
+  @apply absolute inset-0 bg-linear-to-t from-slate-950/85 via-transparent to-transparent;
+}
+
+.dashboard__image-caption {
+  @apply absolute bottom-3 left-4 right-4 flex justify-between items-end;
+}
+
+.dashboard__certification {
+  @apply bg-emerald-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-sm uppercase tracking-wide;
+}
+
+.dashboard__certification-icon {
+  @apply w-3.5 h-3.5 text-emerald-100;
+}
+
+.dashboard__activity-time {
+  @apply text-sm text-white font-bold drop-shadow-md;
+}
+
+.dashboard__activity-content {
+  @apply p-6 grow flex flex-col justify-between bg-white;
+}
+
+.dashboard__activity-label {
+  @apply text-xs font-bold text-slate-400 uppercase tracking-widest mb-1;
+}
+
+.dashboard__activity-title {
+  @apply text-xl font-bold text-slate-800 leading-tight;
+}
+
+.dashboard__activity-description {
+  @apply text-xs text-slate-500 mt-2 leading-relaxed;
+}
+
+.dashboard__activity-actions {
+  @apply mt-5 flex gap-2.5;
+}
+
+.dashboard__directions-button {
+  @apply grow bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 active:scale-[0.98] shadow-md text-xs uppercase tracking-wider;
+}
+
+.dashboard__contact-button {
+  @apply w-12 h-12 border border-slate-200 flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-50 transition-colors active:scale-[0.98];
+}
+
+.dashboard__contact-icon {
+  @apply w-4 h-4 text-emerald-700;
+}
+
+.dashboard__directions-feedback-icon {
+  @apply w-4 h-4 animate-bounce;
+}
+
+.dashboard__navigation-icon {
+  @apply w-4 h-4;
+}
