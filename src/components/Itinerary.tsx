@@ -108,12 +108,18 @@ export default function Itinerary({
                       className={`itinerary__activity-node ${
                         activity.category === 'Sightseeing'
                           ? 'itinerary__activity-node--sightseeing'
-                          : activity.category === 'Halal Food'
+                          : activity.category === 'Halal Food' || activity.category === 'Dining'
                           ? 'itinerary__activity-node--food'
                           : 'itinerary__activity-node--prayer'
                       }`}
                     >
-                      {activity.category === 'Sightseeing' ? '🏯' : activity.category === 'Halal Food' ? '🍜' : '🕌'}
+                      {activity.category === 'Sightseeing'
+                        ? '🏯'
+                        : activity.category === 'Halal Food'
+                          ? '🍜'
+                          : activity.category === 'Dining'
+                            ? '🍽️'
+                            : '🕌'}
                     </div>
                   </div>
 

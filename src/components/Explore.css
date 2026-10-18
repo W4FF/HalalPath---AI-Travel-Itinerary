@@ -12,6 +12,7 @@
 .explore__detail-content { @apply max-w-2xl mx-auto px-5 py-6 flex flex-col gap-6; }
 .explore__hero { @apply relative w-full h-[320px] md:h-[400px] overflow-hidden rounded-3xl shadow-md; }
 .explore__hero-image { @apply w-full h-full object-cover; }
+.explore__hero-placeholder { @apply w-full h-full bg-linear-to-br from-emerald-900 via-emerald-700 to-amber-500; }
 .explore__hero-shade { @apply absolute inset-0 bg-linear-to-t from-slate-950/85 via-slate-950/20 to-transparent; }
 .explore__hero-caption { @apply absolute bottom-0 left-0 p-6 w-full text-white; }
 .explore__badges { @apply flex flex-wrap gap-2 mb-3; }
@@ -24,6 +25,7 @@
 .explore__about { @apply bg-white rounded-3xl p-6 border border-slate-100 shadow-sm; }
 .explore__about-title { @apply text-slate-800 font-bold text-base mb-2.5; }
 .explore__about-copy { @apply text-slate-500 text-xs leading-relaxed whitespace-pre-line; }
+.explore__halal-note { @apply mt-3 border-t border-slate-100 pt-3 text-[11px] leading-relaxed text-amber-800; }
 .explore__detail-grid { @apply grid grid-cols-1 md:grid-cols-2 gap-4; }
 .explore__detail-card { @apply bg-white p-6 rounded-3xl border border-slate-100 shadow-sm; }
 .explore__detail-card-title { @apply flex items-center gap-2 text-emerald-700 mb-3 font-bold text-xs uppercase tracking-widest; }
@@ -43,6 +45,8 @@
 .explore__directions-icon { @apply w-3.5 h-3.5; }
 .explore__map { @apply rounded-3xl overflow-hidden h-48 relative border border-slate-200 shadow-inner; }
 .explore__map-image { @apply w-full h-full object-cover; }
+.explore__map-link { @apply h-full w-full flex flex-col items-center justify-center gap-2 bg-emerald-50 px-6 text-center text-xs font-semibold text-slate-700 hover:bg-emerald-100; }
+.explore__map-link strong { @apply text-emerald-700; }
 .explore__map-pin-wrap { @apply absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2; }
 .explore__map-pin { @apply w-10 h-10 bg-emerald-700 border-2 border-white rounded-full flex items-center justify-center text-white shadow-lg animate-pulse; }
 .explore__map-pin-icon { @apply w-5 h-5; }
@@ -72,12 +76,14 @@
 .explore__trending-title { @apply font-bold text-lg text-slate-800; }
 .explore__view-all { @apply text-xs text-emerald-700 font-bold cursor-pointer hover:underline uppercase tracking-wider; }
 .explore__empty { @apply p-8 text-center bg-white border border-dashed border-slate-200 rounded-3xl text-slate-500 text-xs font-semibold; }
+.explore__api-error { @apply rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-900; }
 .explore__place-grid { @apply grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4; }
 .explore__place-card { @apply relative overflow-hidden rounded-3xl bg-white border border-slate-100 shadow-sm cursor-pointer transition-all duration-300 hover:shadow-md hover:-translate-y-0.5; }
 .explore__place-card--featured { @apply md:col-span-2 md:row-span-2; }
 .explore__place-card-image-wrap { @apply relative w-full h-48; }
 .explore__place-card-image-wrap--featured { @apply h-64 sm:h-80 md:h-full; }
 .explore__place-card-image { @apply w-full h-full object-cover transition-transform duration-500; }
+.explore__place-card-placeholder { @apply w-full h-full bg-linear-to-br from-emerald-900 via-emerald-700 to-amber-500; }
 .explore__place-card:hover .explore__place-card-image { @apply scale-105; }
 .explore__place-card-shade { @apply absolute inset-0 bg-linear-to-t from-slate-950/85 via-slate-950/20 to-transparent; }
 .explore__place-card-caption { @apply absolute bottom-0 left-0 p-5 w-full flex flex-col justify-end text-white; }

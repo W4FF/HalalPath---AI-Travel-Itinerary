@@ -15,6 +15,9 @@ export interface Place {
   };
   openingHours: string;
   lastEntry: string;
+  priceLevel?: number;
+  halalStatus?: 'mentioned' | 'not-listed' | 'not-halal';
+  source?: 'foursquare';
 }
 
 export interface Activity {
@@ -22,7 +25,7 @@ export interface Activity {
   timeRange: string;
   title: string;
   description: string;
-  category: 'Sightseeing' | 'Halal Food' | 'Prayer' | 'Transit';
+  category: 'Sightseeing' | 'Halal Food' | 'Dining' | 'Prayer' | 'Transit';
   costLabel: string;
   costAmount: number;
 }

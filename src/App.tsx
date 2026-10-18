@@ -33,12 +33,18 @@ export default function App() {
   const handleAddPlaceToItinerary = (place: Place) => {
     safeSync(
       () => {
+        const isRestaurant = place.category === 'Restaurant';
+        const halalNote = place.halalStatus === 'mentioned'
+          ? 'Halal is mentioned in the listing; please confirm with the venue.'
+          : place.halalStatus === 'not-halal'
+            ? 'The listing says this restaurant is not halal.'
+            : 'Halal status is not listed; please confirm with the venue.';
         const newActivity: Activity = {
           id: 'act-' + Date.now(),
           timeRange: '15:00 - 16:30',
           title: place.name,
-          description: `Visit ${place.name} in ${place.locationName}. Checked as Halal friendly.`,
-          category: place.category === 'Restaurant' ? 'Halal Food' : place.category === 'Mosque' ? 'Prayer' : 'Sightseeing',
+          description: `Visit ${place.name} in ${place.locationName}.${isRestaurant ? ` ${halalNote}` : ''}`,
+          category: isRestaurant ? 'Dining' : place.category === 'Mosque' ? 'Prayer' : 'Sightseeing',
           costLabel: place.estimatedCost.adult,
           costAmount: parseInt(place.estimatedCost.adult.replace(/[^0-9]/g, '')) || 0,
         };

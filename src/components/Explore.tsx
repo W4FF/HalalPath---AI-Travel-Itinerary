@@ -1,11 +1,77 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import './Explore.css';
-import { Search, SlidersHorizontal, MapPin, Map, Navigation, ArrowLeft, ShieldCheck, Heart, Calendar, Clock, DollarSign, Check } from 'lucide-react';
+import { Search, SlidersHorizontal, MapPin, Navigation, ArrowLeft, Info, Heart, Calendar, Clock, DollarSign, Check } from 'lucide-react';
 import { Place } from '../types';
-import { PLACES } from '../data';
+import { api, FoursquarePlace } from '../utils/apiService';
 
 interface ExploreProps {
   onAddPlaceToItinerary: (place: Place) => void;
+}
+
+const categoryQueries = {
+  All: '',
+  Landmark: 'landmarks',
+  Restaurant: 'restaurants',
+  Mosque: 'mosques',
+  Entertainment: 'entertainment',
+} as const;
+
+function mapFoursquarePlace(place: FoursquarePlace): Place {
+  const categoryNames = place.categories?.map((category) => category.name) ?? [];
+  const categoryText = categoryNames.join(' ');
+  const placeType = `${place.name} ${categoryText}`;
+  const category: Place['category'] = /\bmosque\b/i.test(placeType)
+    ? 'Mosque'
+    : /\b(restaurant|cafe|food|coffee|eatery)\b/i.test(placeType)
+      ? 'Restaurant'
+      : /\b(landmark|museum|castle|temple|park)\b/i.test(placeType)
+        ? 'Landmark'
+        : 'Entertainment';
+  const locationName = place.location?.formatted_address
+    || [place.location?.address, place.location?.locality, place.location?.region, place.location?.country]
+      .filter(Boolean)
+      .join(', ')
+    || 'Osaka, Japan';
+  const description = place.description?.trim()
+    || `${place.name} is listed as ${categoryNames[0] ?? 'a place'} in Foursquare.`;
+  const halalText = `${place.name} ${categoryText} ${place.description ?? ''}`;
+  const halalStatus: NonNullable<Place['halalStatus']> = /\b(not halal|non-halal|non halal)\b/i.test(halalText)
+    ? 'not-halal'
+    : /\bhalal\b/i.test(halalText)
+      ? 'mentioned'
+      : 'not-listed';
+  const photo = place.photos?.[0];
+  const priceLevel = typeof place.price === 'number' && place.price >= 1 && place.price <= 4
+    ? place.price
+    : undefined;
+
+  return {
+    id: place.fsq_place_id,
+    name: place.name,
+    category,
+    tags: categoryNames,
+    locationName,
+    city: place.location?.locality ?? 'Osaka',
+    imageUrl: photo ? `${photo.prefix}300x300${photo.suffix}` : '',
+    description,
+    detailedDescription: description,
+    estimatedCost: {
+      adult: 'Not listed',
+      student: 'Not listed',
+      child: 'Not listed',
+    },
+    openingHours: place.hours?.display ?? 'Hours not listed',
+    lastEntry: 'Not listed',
+    priceLevel,
+    halalStatus,
+    source: 'foursquare',
+  };
+}
+
+function halalStatusLabel(status: Place['halalStatus']): string {
+  if (status === 'mentioned') return 'Halal mentioned — confirm with venue';
+  if (status === 'not-halal') return 'Listed as not halal';
+  return 'Halal status not listed';
 }
 
 export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
@@ -14,15 +80,46 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
   const [showAddSuccess, setShowAddSuccess] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [apiPlaces, setApiPlaces] = useState<Place[]>([]);
+  const [isLoadingPlaces, setIsLoadingPlaces] = useState(false);
+  const [placesError, setPlacesError] = useState<string | null>(null);
 
-  // Filter logic
-  const filteredPlaces = PLACES.filter((place) => {
-    const matchesSearch =
-      place.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      place.locationName.toLowerCase().includes(searchQuery.toLowerCase());
+  useEffect(() => {
+    const controller = new AbortController();
+    let isCurrentRequest = true;
+    setIsLoadingPlaces(true);
+    setPlacesError(null);
+
+    const timeoutId = window.setTimeout(() => {
+      const query = searchQuery.trim() || categoryQueries[selectedCategory];
+      api.fetchPlaces(query, 'Osaka', controller.signal)
+        .then((places) => {
+          if (isCurrentRequest) {
+            setApiPlaces(places.map(mapFoursquarePlace));
+          }
+        })
+        .catch((error: unknown) => {
+          if (isCurrentRequest && !(error instanceof DOMException && error.name === 'AbortError')) {
+            setPlacesError(error instanceof Error ? error.message : 'Unable to load places from Foursquare.');
+            setApiPlaces([]);
+          }
+        })
+        .finally(() => {
+          if (isCurrentRequest) setIsLoadingPlaces(false);
+        });
+    }, 300);
+
+    return () => {
+      isCurrentRequest = false;
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [searchQuery, selectedCategory]);
+
+  const filteredPlaces = apiPlaces.filter((place) => {
     const matchesCategory =
       selectedCategory === 'All' || place.category === selectedCategory;
-    return matchesSearch && matchesCategory;
+    return matchesCategory;
   });
 
   const handleAddAction = (place: Place) => {
@@ -60,21 +157,29 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
           <main className="explore__detail-content">
             {/* Hero Image Section */}
             <div className="explore__hero">
-              <img
-                src={selectedPlace.imageUrl}
-                alt={selectedPlace.name}
-                className="explore__hero-image"
-              />
+              {selectedPlace.imageUrl ? (
+                <img
+                  src={selectedPlace.imageUrl}
+                  alt={selectedPlace.name}
+                  className="explore__hero-image"
+                />
+              ) : (
+                <div className="explore__hero-placeholder" aria-hidden="true" />
+              )}
               <div className="explore__hero-shade"></div>
               
               <div className="explore__hero-caption">
                 <div className="explore__badges">
-                  <span className="explore__halal-badge">
-                    <ShieldCheck className="explore__badge-icon" /> Halal Certified
-                  </span>
-                  <span className="explore__prayer-badge">
-                    <MapPin className="explore__badge-icon" /> Prayer Space Nearby
-                  </span>
+                    {selectedPlace.category === 'Restaurant' && (
+                      <span className="explore__halal-badge">
+                        <Info className="explore__badge-icon" /> {halalStatusLabel(selectedPlace.halalStatus)}
+                      </span>
+                    )}
+                    {selectedPlace.tags.some((tag) => /prayer/i.test(tag)) && (
+                      <span className="explore__prayer-badge">
+                        <MapPin className="explore__badge-icon" /> Prayer Space Nearby
+                      </span>
+                    )}
                 </div>
                 <h2 className="explore__place-name">
                   {selectedPlace.name}
@@ -94,6 +199,11 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
               <p className="explore__about-copy">
                 {selectedPlace.detailedDescription}
               </p>
+              {selectedPlace.category === 'Restaurant' && selectedPlace.source === 'foursquare' && (
+                <p className="explore__halal-note">
+                  Foursquare does not certify halal status. Please confirm ingredients and certification directly with the restaurant.
+                </p>
+              )}
             </section>
 
             {/* Cost & Hours Row */}
@@ -102,21 +212,37 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
               <section className="explore__detail-card">
                 <div className="explore__detail-card-title">
                   <DollarSign className="explore__detail-card-icon" />
-                  Estimated Cost
+                  {selectedPlace.source === 'foursquare' ? 'Price Estimate' : 'Estimated Cost'}
                 </div>
                 <div className="explore__cost-list">
-                  <div className="explore__cost-row">
-                    <span>Adult Entry</span>
-                    <span className="explore__cost-label">{selectedPlace.estimatedCost.adult}</span>
-                  </div>
-                  <div className="explore__cost-row">
-                    <span>Student</span>
-                    <span className="explore__cost-label">{selectedPlace.estimatedCost.student}</span>
-                  </div>
-                  <div className="explore__cost-row explore__cost-row--last">
-                    <span>Children</span>
-                    <span className="explore__child-cost">{selectedPlace.estimatedCost.child}</span>
-                  </div>
+                  {selectedPlace.source === 'foursquare' ? (
+                    <>
+                      <div className="explore__cost-row explore__cost-row--last">
+                        <span>Price level</span>
+                        <span className="explore__cost-label">
+                          {selectedPlace.priceLevel
+                            ? `${'$'.repeat(selectedPlace.priceLevel)} (${selectedPlace.priceLevel}/4)`
+                            : 'Not listed'}
+                        </span>
+                      </div>
+                      <p>Price level is a general range, not an exact menu price.</p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="explore__cost-row">
+                        <span>Adult Entry</span>
+                        <span className="explore__cost-label">{selectedPlace.estimatedCost.adult}</span>
+                      </div>
+                      <div className="explore__cost-row">
+                        <span>Student</span>
+                        <span className="explore__cost-label">{selectedPlace.estimatedCost.student}</span>
+                      </div>
+                      <div className="explore__cost-row explore__cost-row--last">
+                        <span>Children</span>
+                        <span className="explore__child-cost">{selectedPlace.estimatedCost.child}</span>
+                      </div>
+                    </>
+                  )}
                 </div>
               </section>
 
@@ -131,32 +257,39 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
                     <span>Daily Schedule</span>
                     <span>{selectedPlace.openingHours}</span>
                   </div>
-                  <p className="explore__last-entry">
-                    Last entry at {selectedPlace.lastEntry}
-                  </p>
+                  {selectedPlace.source === 'foursquare' ? (
+                    <p className="explore__last-entry">{selectedPlace.openingHours === 'Hours not listed' ? 'Hours not listed by Foursquare' : 'Hours provided by Foursquare'}</p>
+                  ) : (
+                    <p className="explore__last-entry">Last entry at {selectedPlace.lastEntry}</p>
+                  )}
                 </div>
               </section>
             </div>
 
-            {/* Location Map Simulation */}
+            {/* Location map link */}
             <section className="explore__map-section">
               <div className="explore__section-heading">
                 <h3 className="explore__map-title">Location Map</h3>
-                <button className="explore__directions">
+                <a
+                  className="explore__directions"
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${selectedPlace.name}, ${selectedPlace.locationName}`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
                   <Navigation className="explore__directions-icon" /> Get Directions
-                </button>
+                </a>
               </div>
               <div className="explore__map">
-                <img
-                  src="https://lh3.googleusercontent.com/aida-public/AB6AXuA-JnX1H6y13MtyChmP9zFRoEPt7MQi7ue2wERBWxTvpffCu4vt_R7V9dMIjkPcmsHPzI2AayjdTJv6J_qZy9q4gZ7d5SRtjeO21OSGyW1bjn6Qgmow4JrcgpnkDfgzracxa0u33PWh5F6z7dK3a6TtLHgq5EbQ6o5zHByx4aEsXP6RKu4nbiZd4ID-DwPMfgiVNzi5Q8UPrRV88Ub55BWZDw-poKfAAfiN-9WE33i3_TA3h0Aym9CYLQ"
-                  alt="Osaka Castle Map view"
-                  className="explore__map-image"
-                />
-                <div className="explore__map-pin-wrap">
-                  <div className="explore__map-pin">
-                    <MapPin className="explore__map-pin-icon" />
-                  </div>
-                </div>
+                <a
+                  className="explore__map-link"
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${selectedPlace.name}, ${selectedPlace.locationName}`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <MapPin className="explore__map-pin-icon" />
+                  <span>{selectedPlace.locationName}</span>
+                  <strong>Open in Google Maps</strong>
+                </a>
               </div>
             </section>
           </main>
@@ -245,14 +378,22 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
       <section className="explore__trending">
         <div className="explore__trending-heading">
           <h3 className="explore__trending-title">Trending in Osaka</h3>
-          <span className="explore__view-all">
-            View All
-          </span>
+          {isLoadingPlaces && <span className="explore__view-all">Searching...</span>}
         </div>
 
+        {placesError && (
+          <p className="explore__api-error" role="status">
+            Could not load live places: {placesError}
+          </p>
+        )}
+
         {filteredPlaces.length === 0 ? (
-          <div className="explore__empty">
-            No dynamic travel matches found. Try clearing filters!
+          <div className="explore__empty" role="status">
+            {isLoadingPlaces
+              ? 'Searching places in Osaka...'
+              : placesError
+                ? 'Live places are unavailable. Check the API key and try again.'
+                : 'No places found. Try another search or category.'}
           </div>
         ) : (
           <div className="explore__place-grid">
@@ -268,18 +409,25 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
                   <div
                     className={`explore__place-card-image-wrap ${isFirst ? 'explore__place-card-image-wrap--featured' : ''}`}
                   >
-                    <img
-                      src={place.imageUrl}
-                      alt={place.name}
-                      className="explore__place-card-image"
-                    />
+                    {place.imageUrl ? (
+                      <img
+                        src={place.imageUrl}
+                        alt={place.name}
+                        className="explore__place-card-image"
+                      />
+                    ) : (
+                      <div className="explore__place-card-placeholder" aria-hidden="true" />
+                    )}
                     <div className="explore__place-card-shade"></div>
                     <div className="explore__place-card-caption">
                       <div className="explore__place-card-badges">
                         <span className="explore__place-category">
                           {place.category}
                         </span>
-                        {place.tags.slice(0, 1).map((tag) => (
+                        {(place.category === 'Restaurant'
+                          ? [halalStatusLabel(place.halalStatus)]
+                          : place.tags.slice(0, 1)
+                        ).map((tag) => (
                           <span
                             key={tag}
                             className="explore__place-tag"
