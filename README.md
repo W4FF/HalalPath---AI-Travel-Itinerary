@@ -1,15 +1,27 @@
 # HalalPath - AI Travel Itinerary
 
-## Foursquare Places API (local development)
+## AI travel consultant
 
-Add a Foursquare Places service key to the project-root `.env.local` file:
+Add a Gemini API key to the project-root `.env.local` file:
+
+```env
+GEMINI_API_KEY=your_gemini_api_key
+```
+
+The AI endpoint uses `GEMINI_API_KEY` only on the server. Optionally set `GEMINI_MODEL` to choose a supported model; the default is `gemini-2.5-flash`. Never put provider keys in a `VITE_` variable or client code, and do not commit `.env.local`.
+
+Run `npm run dev` to start the app and backend together at `http://localhost:3000`. For production, run `npm run build` and then `npm start`; `npm run preview` also serves the built app through Express. Node.js 20 or later is required.
+
+The endpoint returns AI-generated replies and structured itinerary suggestions. Recommendations are not live-verified; confirm venue details, halal status, prayer times, prices, and opening hours before visiting.
+
+## Foursquare Places API
+
+Add a Foursquare Places service key to `.env.local` if using Explore:
 
 ```env
 FOURSQUARE_API_KEY=your_service_key
 ```
 
-The Vite development and preview servers proxy Explore requests to Foursquare and add the required Bearer authorization and Places API version headers. Keep the key server-side; do not add it to client code or commit `.env.local`. Restart Vite after changing the key.
+The Express server proxies Explore requests to Foursquare and adds the required authorization and Places API version headers. Explore requests the basic place ID, name, categories, and location fields, with up to 10 results per search; premium details such as price, ratings, opening hours, and photos may not be available.
 
-Explore requests only the basic place ID, name, categories, and location fields, with up to 10 results per search. This avoids requesting premium details such as price, ratings, descriptions, hours, and photos. Those details will be unavailable in Explore unless the account plan includes them.
-
-The Vite proxy is for local development. A deployed app needs a server-side proxy configured with `FOURSQUARE_API_KEY`; do not expose the service key in a `VITE_` variable in a production browser bundle.
+The server accepts `VITE_FOURSQUARE_API_KEY` for compatibility with existing local setups, but do not expose the service key in a production browser bundle.

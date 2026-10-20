@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import './AiChatAssistant.css';
 import { ArrowLeft, Check, PlusCircle, Send, Sparkles } from 'lucide-react';
 import { ChatMessage, Activity } from '../types';
-import { safeSync } from '../utils/errorHandler';
+import { logError, safeSync } from '../utils/errorHandler';
+import { requestAiSuggestions } from '../utils/aiService';
 
 interface AiChatAssistantProps {
   onBack: () => void;
@@ -32,74 +33,78 @@ export default function AiChatAssistant({
   const [selectedSuggestionIds, setSelectedSuggestionIds] = useState<string[]>([]);
   const [suggestionsAdded, setSuggestionsAdded] = useState(false);
   const [plannerError, setPlannerError] = useState('');
+  const [isSending, setIsSending] = useState(false);
 
-  const formatTime = (minutes: number) => {
-    const hours = Math.floor(minutes / 60) % 24;
-    const remainingMinutes = minutes % 60;
-    return `${String(hours).padStart(2, '0')}:${String(remainingMinutes).padStart(2, '0')}`;
+  const sendToConsultant = async (
+    prompt: string,
+    context?: { budget: number; availableFrom: string; availableUntil: string },
+  ) => {
+    const trimmedPrompt = prompt.trim();
+    if (!trimmedPrompt || isSending) return;
+
+    const userMessage: ChatMessage = {
+      id: `user-${Date.now()}`,
+      sender: 'user',
+      text: trimmedPrompt,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+
+    setMessages((previous) => [...previous, userMessage]);
+    setInputText('');
+    setSuggestions([]);
+    setSelectedSuggestionIds([]);
+    setSuggestionsAdded(false);
+    setIsSending(true);
+
+    try {
+      const result = await requestAiSuggestions({
+        message: trimmedPrompt,
+        history: messages.slice(-10).map(({ sender, text }) => ({ sender, text })),
+        context,
+      });
+
+      setMessages((previous) => [
+        ...previous,
+        {
+          id: `ai-${Date.now()}`,
+          sender: 'ai',
+          text: result.reply,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+      setSuggestions(result.suggestions);
+      setSelectedSuggestionIds(result.suggestions.map((activity) => activity.id));
+    } catch (error) {
+      logError('Failed to get AI travel suggestions', error, 'AiChatAssistant.sendToConsultant');
+      setMessages((previous) => [
+        ...previous,
+        {
+          id: `ai-error-${Date.now()}`,
+          sender: 'ai',
+          text: error instanceof Error ? error.message : 'Could not contact the AI service. Please try again.',
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+    } finally {
+      setIsSending(false);
+    }
   };
 
   const handleGenerateSuggestions = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    safeSync(() => {
-      const startMinutes = Number(availableFrom.slice(0, 2)) * 60 + Number(availableFrom.slice(3));
-      const endMinutes = Number(availableUntil.slice(0, 2)) * 60 + Number(availableUntil.slice(3));
-      if (endMinutes <= startMinutes) {
-        setPlannerError('End time must be later than start time.');
-        return null;
-      }
-      setPlannerError('');
-      const budgetAmount = Number(budget);
-      const focus = interests.trim();
-      const activities: Activity[] = [
-        {
-          id: `ai-${Date.now()}-1`,
-          timeRange: `${formatTime(startMinutes)} - ${formatTime(startMinutes + Math.floor((endMinutes - startMinutes) / 4))}`,
-          title: budgetAmount < 2000 ? 'Osaka Castle Park' : 'Umeda Sky Building',
-          description: `${budgetAmount < 2000 ? 'Enjoy the castle grounds and gardens with no entry fee.' : 'Take in panoramic city views from the Floating Garden Observatory.'}${focus ? ` Recommended for your interest in ${focus}.` : ''}`,
-          category: 'Sightseeing',
-          costLabel: budgetAmount < 2000 ? 'Free' : '¥1,500',
-          costAmount: budgetAmount < 2000 ? 0 : 1500,
-        },
-        {
-          id: `ai-${Date.now()}-2`,
-          timeRange: `${formatTime(startMinutes + Math.floor((endMinutes - startMinutes) / 4))} - ${formatTime(startMinutes + Math.floor((endMinutes - startMinutes) / 2))}`,
-          title: budgetAmount < 3000 ? 'Halal Street Food Stop' : 'Halal Matsuri (Umeda)',
-          description: `${budgetAmount < 3000 ? 'Try an affordable halal-friendly meal nearby; confirm halal status with the venue.' : 'Enjoy a Japanese lunch set at this halal-focused restaurant.'}${focus ? ` Selected with your ${focus} request in mind.` : ''}`,
-          category: 'Halal Food',
-          costLabel: budgetAmount < 3000 ? '¥1,200 est.' : '¥3,200 est.',
-          costAmount: budgetAmount < 3000 ? 1200 : 3200,
-        },
-        {
-          id: `ai-${Date.now()}-3`,
-          timeRange: `${formatTime(startMinutes + Math.floor((endMinutes - startMinutes) / 2))} - ${formatTime(startMinutes + Math.floor((endMinutes - startMinutes) * 3 / 4))}`,
-          title: 'Grand Front Osaka',
-          description: `Browse shops and enjoy the public spaces. Fits within your ¥${budgetAmount.toLocaleString()} budget.${focus ? ` Consider the ${focus} options here.` : ''}`,
-          category: 'Sightseeing',
-          costLabel: 'Free',
-          costAmount: 0,
-        },
-        {
-          id: `ai-${Date.now()}-4`,
-          timeRange: `${formatTime(startMinutes + Math.floor((endMinutes - startMinutes) * 3 / 4))} - ${formatTime(endMinutes)}`,
-          title: 'Osaka Masjid',
-          description: 'Visit the mosque for prayer. Check prayer times and travel time before you go.',
-          category: 'Prayer',
-          costLabel: 'Free',
-          costAmount: 0,
-        },
-      ];
-      setSuggestions(activities);
-      setSelectedSuggestionIds(activities.map((activity) => activity.id));
-      setSuggestionsAdded(false);
-      setMessages((previous) => [...previous, {
-        id: `ai-${Date.now()}-reply`,
-        sender: 'ai',
-        text: `Here are some ideas for ${availableFrom}–${availableUntil} with a ¥${budgetAmount.toLocaleString()} budget${focus ? `, focused on ${focus}` : ''}. Halal status and prices can change, so please confirm details directly with each venue.`,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      }]);
-      return null;
-    }, 'Failed to generate itinerary suggestions', 'AiChatAssistant.handleGenerateSuggestions');
+    const startMinutes = Number(availableFrom.slice(0, 2)) * 60 + Number(availableFrom.slice(3));
+    const endMinutes = Number(availableUntil.slice(0, 2)) * 60 + Number(availableUntil.slice(3));
+    if (endMinutes <= startMinutes) {
+      setPlannerError('End time must be later than start time.');
+      return;
+    }
+    setPlannerError('');
+    const budgetAmount = Number(budget);
+    const focus = interests.trim();
+    void sendToConsultant(
+      `Suggest itinerary ideas focused on ${focus}.`,
+      { budget: budgetAmount, availableFrom, availableUntil },
+    );
   };
 
   const handleAddSuggestions = (activities: Activity[]) => {
@@ -113,39 +118,9 @@ export default function AiChatAssistant({
     }, 'Failed to add suggestions to itinerary', 'AiChatAssistant.handleAddSuggestions');
   };
 
-  const handleSend = (e: React.FormEvent) => {
-    safeSync(() => {
-      e.preventDefault();
-      if (!inputText.trim()) return;
-
-      const userMsg: ChatMessage = {
-        id: 'u-' + Date.now(),
-        sender: 'user',
-        text: inputText,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-
-      setMessages((prev) => [...prev, userMsg]);
-      setInputText('');
-
-      // Simulate smart responder
-      setTimeout(() => {
-        safeSync(
-          () => {
-            const aiMsg: ChatMessage = {
-              id: 'ai-' + Date.now(),
-              sender: 'ai',
-              text: `Got your request! Let me search for cheap halal options near "${inputText}". I recommend checking out Osaka Central Halal Mart or Osaka Masjid prayer halls.`,
-              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            };
-            setMessages((prev) => [...prev, aiMsg]);
-            return null;
-          },
-          'Failed to process AI response',
-          'AiChatAssistant.handleSend'
-        );
-      }, 1200);
-    }, 'Failed to send message', 'AiChatAssistant.handleSend');
+  const handleSend = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void sendToConsultant(inputText);
   };
 
   return (
@@ -197,7 +172,9 @@ export default function AiChatAssistant({
             <input required value={interests} onChange={(event) => setInterests(event.target.value)} placeholder="e.g. shopping, halal food, sightseeing" />
           </label>
           {plannerError && <p className="ai-chat__planner-error" role="alert">{plannerError}</p>}
-          <button type="submit" className="ai-chat__generate-button"><Sparkles className="ai-chat__action-icon" /> Get itinerary ideas</button>
+          <button type="submit" className="ai-chat__generate-button" disabled={isSending}>
+            <Sparkles className="ai-chat__action-icon" /> {isSending ? 'Getting suggestions…' : 'Get itinerary ideas'}
+          </button>
         </form>
         {messages.map((msg) => {
           const isUser = msg.sender === 'user';
@@ -223,6 +200,7 @@ export default function AiChatAssistant({
             </div>
           );
         })}
+        {isSending && <p className="ai-chat__message-copy" role="status">Thinking of ideas that fit your request…</p>}
         {suggestions.length > 0 && (
           <section className="ai-chat__suggestions">
             <h3>Suggested places <span>Select any combination</span></h3>
@@ -269,10 +247,12 @@ export default function AiChatAssistant({
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             className="ai-chat__input"
+            disabled={isSending}
           />
           <button
             type="submit"
             className="ai-chat__send-button"
+            disabled={isSending || !inputText.trim()}
           >
             <Send className="ai-chat__send-icon" />
           </button>
