@@ -17,6 +17,8 @@
 .explore__hero-caption { @apply absolute bottom-0 left-0 p-6 w-full text-white; }
 .explore__badges { @apply flex flex-wrap gap-2 mb-3; }
 .explore__halal-badge { @apply inline-flex items-center gap-1 bg-emerald-700 text-white px-3 py-1.5 rounded-full text-[10px] font-bold tracking-wider uppercase; }
+.explore__halal-badge--not-listed { @apply bg-amber-500 text-slate-950; }
+.explore__halal-badge--not-halal { @apply bg-rose-700 text-white; }
 .explore__prayer-badge { @apply inline-flex items-center gap-1 bg-amber-50 border border-amber-200/50 text-amber-700 px-3 py-1.5 rounded-full text-[10px] font-bold tracking-wider uppercase; }
 .explore__badge-icon { @apply w-3.5 h-3.5; }
 .explore__place-name { @apply text-3xl font-black tracking-tight; }
@@ -90,6 +92,9 @@
 .explore__place-card-badges { @apply flex flex-wrap gap-1.5 mb-2; }
 .explore__place-category { @apply bg-amber-500 text-slate-950 text-[9px] font-bold px-2 py-1 rounded uppercase tracking-widest; }
 .explore__place-tag { @apply bg-emerald-600/90 text-white text-[9px] font-bold px-2 py-1 rounded flex items-center gap-0.5 uppercase tracking-widest; }
+.explore__place-tag--not-listed { @apply bg-amber-400 text-slate-950; }
+.explore__place-tag--not-halal { @apply bg-rose-700 text-white; }
+.explore__halal-priority-note { @apply -mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-900; }
 .explore__place-card-title { @apply text-xl font-bold tracking-tight; }
 .explore__place-card-location { @apply text-xs text-white/80 mt-1 flex items-center gap-1 font-semibold; }
 .explore__place-card-pin { @apply w-3.5 h-3.5 text-emerald-400; }

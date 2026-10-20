@@ -63,8 +63,14 @@ function mapFoursquarePlace(place: FoursquarePlace): Place {
 
 function halalStatusLabel(status: Place['halalStatus']): string {
   if (status === 'mentioned') return 'Halal mentioned — confirm with venue';
-  if (status === 'not-halal') return 'Listed as not halal';
-  return 'Halal status not listed';
+  if (status === 'not-halal') return 'Not Muslim-friendly — listed as non-halal';
+  return 'Muslim-friendly status unknown';
+}
+
+function halalStatusRank(status: Place['halalStatus']): number {
+  if (status === 'mentioned') return 0;
+  if (status === 'not-listed') return 1;
+  return 2;
 }
 
 export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
@@ -85,10 +91,32 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
 
     const timeoutId = window.setTimeout(() => {
       const query = searchQuery.trim() || categoryQueries[selectedCategory];
-      api.fetchPlaces(query, 'Osaka', controller.signal)
-        .then((places) => {
+      const queries = selectedCategory === 'Restaurant' && !/\bhalal\b/i.test(query)
+        ? [query, `${query} halal`]
+        : [query];
+      Promise.allSettled(
+        [...new Set(queries)].map((placeQuery) => api.fetchPlaces(placeQuery, 'Osaka', controller.signal)),
+      )
+        .then((results) => {
+          const successfulResults = results.filter(
+            (result): result is PromiseFulfilledResult<FoursquarePlace[]> => result.status === 'fulfilled',
+          );
+          if (successfulResults.length === 0) {
+            const failedResult = results.find(
+              (result): result is PromiseRejectedResult => result.status === 'rejected',
+            );
+            throw failedResult?.reason ?? new Error('Unable to load restaurant listings.');
+          }
+          const uniquePlaces = new Map<string, FoursquarePlace>();
+          successfulResults.forEach(({ value }) => {
+            value.forEach((place) => uniquePlaces.set(place.fsq_place_id, place));
+          });
+          const places = [...uniquePlaces.values()].map(mapFoursquarePlace);
+          if (selectedCategory === 'Restaurant') {
+            places.sort((first, second) => halalStatusRank(first.halalStatus) - halalStatusRank(second.halalStatus));
+          }
           if (isCurrentRequest) {
-            setApiPlaces(places.map(mapFoursquarePlace));
+            setApiPlaces(places);
           }
         })
         .catch((error: unknown) => {
@@ -164,7 +192,7 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
               <div className="explore__hero-caption">
                 <div className="explore__badges">
                     {selectedPlace.category === 'Restaurant' && (
-                      <span className="explore__halal-badge">
+                      <span className={`explore__halal-badge explore__halal-badge--${selectedPlace.halalStatus ?? 'not-listed'}`}>
                         <Info className="explore__badge-icon" /> {halalStatusLabel(selectedPlace.halalStatus)}
                       </span>
                     )}
@@ -194,7 +222,11 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
               </p>
               {selectedPlace.category === 'Restaurant' && selectedPlace.source === 'foursquare' && (
                 <p className="explore__halal-note">
-                  Foursquare does not certify halal status. Please confirm ingredients and certification directly with the restaurant.
+                  {selectedPlace.halalStatus === 'mentioned'
+                    ? 'Halal is mentioned in the listing, but Foursquare does not verify certification. Please confirm ingredients and certification directly with the restaurant.'
+                    : selectedPlace.halalStatus === 'not-halal'
+                      ? 'The listing indicates this restaurant is not halal. Confirm directly with the venue if you need more information.'
+                      : 'The listing does not provide enough information to determine whether this restaurant is Muslim-friendly. Please ask about halal certification, ingredients, and food preparation directly.'}
                 </p>
               )}
             </section>
@@ -373,6 +405,11 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
           <h3 className="explore__trending-title">Trending in Osaka</h3>
           {isLoadingPlaces && <span className="explore__view-all">Searching...</span>}
         </div>
+        {selectedCategory === 'Restaurant' && (
+          <p className="explore__halal-priority-note">
+            Halal-mentioned listings are shown first. Other listings are not confirmed as Muslim-friendly.
+          </p>
+        )}
 
         {placesError && (
           <p className="explore__api-error" role="status">
@@ -423,7 +460,7 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
                         ).map((tag) => (
                           <span
                             key={tag}
-                            className="explore__place-tag"
+                            className={`explore__place-tag ${place.category === 'Restaurant' ? `explore__place-tag--${place.halalStatus ?? 'not-listed'}` : ''}`}
                           >
                             {tag}
                           </span>
