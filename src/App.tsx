@@ -15,6 +15,15 @@ import Alternatives from './components/Alternatives';
 import ShareModal from './components/ShareModal';
 import AiChatAssistant from './components/AiChatAssistant';
 
+function sortActivitiesByTime(activities: Activity[]): Activity[] {
+  const getStartMinutes = (activity: Activity) => {
+    const match = activity.timeRange.match(/(\d{1,2}):(\d{2})/);
+    return match ? Number(match[1]) * 60 + Number(match[2]) : Number.MAX_SAFE_INTEGER;
+  };
+
+  return [...activities].sort((first, second) => getStartMinutes(first) - getStartMinutes(second));
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<'home' | 'explore' | 'itinerary'>('home');
   const [subScreen, setSubScreen] = useState<null | 'prayer-times' | 'budget-analysis' | 'alternatives'>(null);
@@ -28,6 +37,8 @@ export default function App() {
 
   // Dynamic state for itinerary
   const [itinerary, setItinerary] = useState<Activity[]>(INITIAL_ITINERARY);
+  const [itineraryDayCount, setItineraryDayCount] = useState(3);
+  const [selectedItineraryDay, setSelectedItineraryDay] = useState(1);
 
   // Helper to add places from Explore
   const handleAddPlaceToItinerary = (place: Place) => {
@@ -47,8 +58,9 @@ export default function App() {
           category: isRestaurant ? 'Dining' : place.category === 'Mosque' ? 'Prayer' : 'Sightseeing',
           costLabel: place.estimatedCost.adult,
           costAmount: parseInt(place.estimatedCost.adult.replace(/[^0-9]/g, '')) || 0,
+          dayNumber: selectedItineraryDay,
         };
-        setItinerary([...itinerary, newActivity]);
+        setItinerary((current) => sortActivitiesByTime([...current, newActivity]));
         return null;
       },
       'Failed to add place to itinerary',
@@ -60,11 +72,25 @@ export default function App() {
   const handleAddGeneratedActivities = (activities: Activity[]) => {
     safeSync(
       () => {
-        setItinerary([...itinerary, ...activities]);
+        setItinerary((current) => sortActivitiesByTime([
+          ...current,
+          ...activities.map((activity) => ({ ...activity, dayNumber: selectedItineraryDay })),
+        ]));
         return null;
       },
       'Failed to add generated activities',
       'App.handleAddGeneratedActivities'
+    );
+  };
+
+  const handleDeleteActivity = (activityId: string) => {
+    safeSync(
+      () => {
+        setItinerary((current) => current.filter((activity) => activity.id !== activityId));
+        return null;
+      },
+      'Failed to delete itinerary activity',
+      'App.handleDeleteActivity'
     );
   };
 
@@ -234,6 +260,16 @@ export default function App() {
         {activeTab === 'itinerary' && (
           <Itinerary
             itinerary={itinerary}
+            dayCount={itineraryDayCount}
+            selectedDay={selectedItineraryDay}
+            onSelectDay={setSelectedItineraryDay}
+            onAddDay={() => {
+              const newDay = itineraryDayCount + 1;
+              setItineraryDayCount(newDay);
+              setSelectedItineraryDay(newDay);
+            }}
+            onAddActivity={(activity) => handleAddGeneratedActivities([activity])}
+            onDeleteActivity={handleDeleteActivity}
             onOpenBudgetAnalysis={() => setSubScreen('budget-analysis')}
             onOpenAlternatives={() => setSubScreen('alternatives')}
             onOpenAiConsultant={() => setShowAiConsultant(true)}

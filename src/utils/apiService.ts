@@ -9,11 +9,6 @@ export interface FoursquarePlace {
     region?: string;
     country?: string;
   };
-  price?: number;
-  rating?: number;
-  description?: string;
-  hours?: { display?: string };
-  photos?: Array<{ prefix: string; suffix: string }>;
 }
 
 interface FoursquareSearchResponse {
@@ -41,8 +36,8 @@ class ApiService {
   ): Promise<FoursquarePlace[]> {
     const params = new URLSearchParams({
       near,
-      limit: '30',
-      fields: 'fsq_place_id,name,categories,location,price,rating,description,hours,photos',
+      limit: '10',
+      fields: 'fsq_place_id,name,categories,location',
     });
     if (query.trim()) params.set('query', query.trim());
 

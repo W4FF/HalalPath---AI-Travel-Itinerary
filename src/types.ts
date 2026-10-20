@@ -28,6 +28,8 @@ export interface Activity {
   category: 'Sightseeing' | 'Halal Food' | 'Dining' | 'Prayer' | 'Transit';
   costLabel: string;
   costAmount: number;
+  locationName?: string;
+  dayNumber?: number;
 }
 
 export interface Expense {

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import './AiChatAssistant.css';
-import { ArrowLeft, Sparkles, Send, Plus, Sliders, Info, Check, PlusCircle, X } from 'lucide-react';
+import { ArrowLeft, Check, PlusCircle, Send, Sparkles } from 'lucide-react';
 import { ChatMessage, Activity } from '../types';
-import { logError, safeSync } from '../utils/errorHandler';
+import { safeSync } from '../utils/errorHandler';
 
 interface AiChatAssistantProps {
   onBack: () => void;
@@ -15,43 +15,103 @@ export default function AiChatAssistant({
 }: AiChatAssistantProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
-      id: 'm1',
-      sender: 'user',
-      text: 'Can you plan a day in Umeda?',
-      timestamp: '10:42 AM',
-    },
-    {
-      id: 'm2',
       sender: 'ai',
-      text: 'Absolutely. Umeda is Osaka\'s bustling northern hub. Here is a suggested one-day itinerary tailored for a high-utility, halal-conscious experience, focusing on modern sights and convenient amenities.',
-      timestamp: '10:42 AM',
-      suggestedPlan: {
-        morning: {
-          title: 'Umeda Sky Building',
-          desc: 'Start your day with panoramic views from the Floating Garden Observatory.',
-          time: '10:00 AM',
-        },
-        lunch: {
-          title: 'Halal Matsuri (Umeda Branch)',
-          desc: 'Enjoy a certified Halal Wagyu lunch set in the nearby restaurant district.',
-          time: '1:00 PM',
-        },
-        afternoon: {
-          title: 'Grand Front Osaka',
-          desc: 'High-end shopping, futuristic tech showcases, and relaxing prayer-friendly cafes.',
-          time: '3:00 PM',
-        },
-        prayer: {
-          title: 'Osaka Masjid',
-          desc: 'A short subway ride to Chibune station for congregational Asr prayer.',
-          time: '4:30 PM',
-        },
-      },
+      id: 'welcome',
+      text: 'I can suggest places for your itinerary. Tell me your budget, available time, and what you would like to do.',
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
 
   const [inputText, setInputText] = useState('');
   const [showSuccessToast, setShowSuccessToast] = useState(false);
+  const [budget, setBudget] = useState('5000');
+  const [availableFrom, setAvailableFrom] = useState('10:00');
+  const [availableUntil, setAvailableUntil] = useState('18:00');
+  const [interests, setInterests] = useState('');
+  const [suggestions, setSuggestions] = useState<Activity[]>([]);
+  const [selectedSuggestionIds, setSelectedSuggestionIds] = useState<string[]>([]);
+  const [suggestionsAdded, setSuggestionsAdded] = useState(false);
+  const [plannerError, setPlannerError] = useState('');
+
+  const formatTime = (minutes: number) => {
+    const hours = Math.floor(minutes / 60) % 24;
+    const remainingMinutes = minutes % 60;
+    return `${String(hours).padStart(2, '0')}:${String(remainingMinutes).padStart(2, '0')}`;
+  };
+
+  const handleGenerateSuggestions = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    safeSync(() => {
+      const startMinutes = Number(availableFrom.slice(0, 2)) * 60 + Number(availableFrom.slice(3));
+      const endMinutes = Number(availableUntil.slice(0, 2)) * 60 + Number(availableUntil.slice(3));
+      if (endMinutes <= startMinutes) {
+        setPlannerError('End time must be later than start time.');
+        return null;
+      }
+      setPlannerError('');
+      const budgetAmount = Number(budget);
+      const focus = interests.trim();
+      const activities: Activity[] = [
+        {
+          id: `ai-${Date.now()}-1`,
+          timeRange: `${formatTime(startMinutes)} - ${formatTime(startMinutes + Math.floor((endMinutes - startMinutes) / 4))}`,
+          title: budgetAmount < 2000 ? 'Osaka Castle Park' : 'Umeda Sky Building',
+          description: `${budgetAmount < 2000 ? 'Enjoy the castle grounds and gardens with no entry fee.' : 'Take in panoramic city views from the Floating Garden Observatory.'}${focus ? ` Recommended for your interest in ${focus}.` : ''}`,
+          category: 'Sightseeing',
+          costLabel: budgetAmount < 2000 ? 'Free' : '¥1,500',
+          costAmount: budgetAmount < 2000 ? 0 : 1500,
+        },
+        {
+          id: `ai-${Date.now()}-2`,
+          timeRange: `${formatTime(startMinutes + Math.floor((endMinutes - startMinutes) / 4))} - ${formatTime(startMinutes + Math.floor((endMinutes - startMinutes) / 2))}`,
+          title: budgetAmount < 3000 ? 'Halal Street Food Stop' : 'Halal Matsuri (Umeda)',
+          description: `${budgetAmount < 3000 ? 'Try an affordable halal-friendly meal nearby; confirm halal status with the venue.' : 'Enjoy a Japanese lunch set at this halal-focused restaurant.'}${focus ? ` Selected with your ${focus} request in mind.` : ''}`,
+          category: 'Halal Food',
+          costLabel: budgetAmount < 3000 ? '¥1,200 est.' : '¥3,200 est.',
+          costAmount: budgetAmount < 3000 ? 1200 : 3200,
+        },
+        {
+          id: `ai-${Date.now()}-3`,
+          timeRange: `${formatTime(startMinutes + Math.floor((endMinutes - startMinutes) / 2))} - ${formatTime(startMinutes + Math.floor((endMinutes - startMinutes) * 3 / 4))}`,
+          title: 'Grand Front Osaka',
+          description: `Browse shops and enjoy the public spaces. Fits within your ¥${budgetAmount.toLocaleString()} budget.${focus ? ` Consider the ${focus} options here.` : ''}`,
+          category: 'Sightseeing',
+          costLabel: 'Free',
+          costAmount: 0,
+        },
+        {
+          id: `ai-${Date.now()}-4`,
+          timeRange: `${formatTime(startMinutes + Math.floor((endMinutes - startMinutes) * 3 / 4))} - ${formatTime(endMinutes)}`,
+          title: 'Osaka Masjid',
+          description: 'Visit the mosque for prayer. Check prayer times and travel time before you go.',
+          category: 'Prayer',
+          costLabel: 'Free',
+          costAmount: 0,
+        },
+      ];
+      setSuggestions(activities);
+      setSelectedSuggestionIds(activities.map((activity) => activity.id));
+      setSuggestionsAdded(false);
+      setMessages((previous) => [...previous, {
+        id: `ai-${Date.now()}-reply`,
+        sender: 'ai',
+        text: `Here are some ideas for ${availableFrom}–${availableUntil} with a ¥${budgetAmount.toLocaleString()} budget${focus ? `, focused on ${focus}` : ''}. Halal status and prices can change, so please confirm details directly with each venue.`,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      }]);
+      return null;
+    }, 'Failed to generate itinerary suggestions', 'AiChatAssistant.handleGenerateSuggestions');
+  };
+
+  const handleAddSuggestions = (activities: Activity[]) => {
+    safeSync(() => {
+      if (activities.length === 0) return null;
+      onAddGeneratedActivities(activities);
+      setSuggestionsAdded(true);
+      setShowSuccessToast(true);
+      setTimeout(() => setShowSuccessToast(false), 2000);
+      return null;
+    }, 'Failed to add suggestions to itinerary', 'AiChatAssistant.handleAddSuggestions');
+  };
 
   const handleSend = (e: React.FormEvent) => {
     safeSync(() => {
@@ -88,49 +148,6 @@ export default function AiChatAssistant({
     }, 'Failed to send message', 'AiChatAssistant.handleSend');
   };
 
-  const handleAddPlanToItinerary = () => {
-    safeSync(
-      () => {
-        const plannedActivities: Activity[] = [
-          {
-            id: 'umeda-1',
-            timeRange: '10:00 - 12:00',
-            title: 'Umeda Sky Building',
-            description: 'Floating Garden Observatory spectacular views.',
-            category: 'Sightseeing',
-            costLabel: '¥1,500',
-            costAmount: 1500,
-          },
-          {
-            id: 'umeda-2',
-            timeRange: '13:00 - 14:15',
-            title: 'Halal Matsuri (Umeda)',
-            description: 'Certified Premium Halal Wagyu Japanese lunch sets.',
-            category: 'Halal Food',
-            costLabel: '¥3,200',
-            costAmount: 3200,
-          },
-          {
-            id: 'umeda-3',
-            timeRange: '16:30 - 17:15',
-            title: 'Osaka Masjid',
-            description: 'Perform congregational prayers in Osaka masjid.',
-            category: 'Prayer',
-            costLabel: 'Free',
-            costAmount: 0,
-          },
-        ];
-
-        onAddGeneratedActivities(plannedActivities);
-        setShowSuccessToast(true);
-        setTimeout(() => setShowSuccessToast(false), 2000);
-        return null;
-      },
-      'Failed to add plan to itinerary',
-      'AiChatAssistant.handleAddPlanToItinerary'
-    );
-  };
-
   return (
     <div className="ai-chat">
       {/* Header bar */}
@@ -153,12 +170,35 @@ export default function AiChatAssistant({
       {/* Success notifier */}
       {showSuccessToast && (
         <div className="ai-chat__toast">
-          <Check className="ai-chat__toast-icon" /> Umeda plan integrated successfully!
+          <Check className="ai-chat__toast-icon" /> Added to itinerary successfully!
         </div>
       )}
 
       {/* Messages Scroll Area */}
       <div className="ai-chat__messages">
+        <form className="ai-chat__planner" onSubmit={handleGenerateSuggestions}>
+          <h3>What are you planning?</h3>
+          <label>
+            Budget (¥)
+            <input type="number" min="0" required value={budget} onChange={(event) => setBudget(event.target.value)} />
+          </label>
+          <div className="ai-chat__planner-times">
+            <label>
+              Available from
+              <input type="time" required value={availableFrom} onChange={(event) => setAvailableFrom(event.target.value)} />
+            </label>
+            <label>
+              Until
+              <input type="time" required min={availableFrom} value={availableUntil} onChange={(event) => setAvailableUntil(event.target.value)} />
+            </label>
+          </div>
+          <label>
+            What place or activity are you interested in?
+            <input required value={interests} onChange={(event) => setInterests(event.target.value)} placeholder="e.g. shopping, halal food, sightseeing" />
+          </label>
+          {plannerError && <p className="ai-chat__planner-error" role="alert">{plannerError}</p>}
+          <button type="submit" className="ai-chat__generate-button"><Sparkles className="ai-chat__action-icon" /> Get itinerary ideas</button>
+        </form>
         {messages.map((msg) => {
           const isUser = msg.sender === 'user';
           return (
@@ -176,85 +216,6 @@ export default function AiChatAssistant({
                 )}
                 <p className="ai-chat__message-copy">{msg.text}</p>
 
-                {/* Bento Plan Recommendation box inside message */}
-                {msg.suggestedPlan && (
-                  <div className="ai-chat__plan-grid">
-                    {/* Morning */}
-                    <div className="ai-chat__plan-card">
-                      <div className="ai-chat__plan-meta">
-                        <span>🌅 Morning</span>
-                        <span>{msg.suggestedPlan.morning.time}</span>
-                      </div>
-                      <h4 className="ai-chat__plan-title">
-                        {msg.suggestedPlan.morning.title}
-                      </h4>
-                      <p className="ai-chat__plan-description">
-                        {msg.suggestedPlan.morning.desc}
-                      </p>
-                    </div>
-
-                    {/* Lunch */}
-                    <div className="ai-chat__plan-card ai-chat__plan-card--lunch">
-                      <div className="ai-chat__plan-meta ai-chat__plan-meta--lunch">
-                        <span>🍛 Lunch</span>
-                        <span>{msg.suggestedPlan.lunch.time}</span>
-                      </div>
-                      <h4 className="ai-chat__plan-title">
-                        {msg.suggestedPlan.lunch.title}
-                      </h4>
-                      <p className="ai-chat__plan-description ai-chat__plan-description--lunch">
-                        {msg.suggestedPlan.lunch.desc}
-                      </p>
-                    </div>
-
-                    {/* Afternoon */}
-                    <div className="ai-chat__plan-card">
-                      <div className="ai-chat__plan-meta">
-                        <span>🛍️ Afternoon</span>
-                        <span>{msg.suggestedPlan.afternoon.time}</span>
-                      </div>
-                      <h4 className="ai-chat__plan-title">
-                        {msg.suggestedPlan.afternoon.title}
-                      </h4>
-                      <p className="ai-chat__plan-description">
-                        {msg.suggestedPlan.afternoon.desc}
-                      </p>
-                    </div>
-
-                    {/* Prayer */}
-                    <div className="ai-chat__plan-card ai-chat__plan-card--prayer">
-                      <div className="ai-chat__plan-meta ai-chat__plan-meta--prayer">
-                        <span>🕌 Asr Prayer</span>
-                        <span>{msg.suggestedPlan.prayer.time}</span>
-                      </div>
-                      <h4 className="ai-chat__plan-title ai-chat__plan-title--prayer">
-                        {msg.suggestedPlan.prayer.title}
-                      </h4>
-                      <p className="ai-chat__plan-description ai-chat__plan-description--prayer">
-                        {msg.suggestedPlan.prayer.desc}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Recommendations Action triggers */}
-                {msg.suggestedPlan && (
-                  <div className="ai-chat__plan-actions">
-                    <button
-                      type="button"
-                      onClick={handleAddPlanToItinerary}
-                      className="ai-chat__action-button ai-chat__action-button--integrate"
-                    >
-                      <PlusCircle className="ai-chat__action-icon" /> Integrate into Itinerary
-                    </button>
-                    <button
-                      type="button"
-                      className="ai-chat__action-button ai-chat__action-button--adjust"
-                    >
-                      <Sliders className="ai-chat__action-icon" /> Adjust Plan
-                    </button>
-                  </div>
-                )}
               </div>
               <span className="ai-chat__timestamp">
                 {msg.timestamp}
@@ -262,6 +223,38 @@ export default function AiChatAssistant({
             </div>
           );
         })}
+        {suggestions.length > 0 && (
+          <section className="ai-chat__suggestions">
+            <h3>Suggested places <span>Select any combination</span></h3>
+            {suggestions.map((activity) => (
+              <label className="ai-chat__suggestion-choice" key={activity.id}>
+                <input
+                  type="checkbox"
+                  checked={selectedSuggestionIds.includes(activity.id)}
+                  onChange={(event) => setSelectedSuggestionIds((selected) => (
+                    event.target.checked
+                      ? [...selected, activity.id]
+                      : selected.filter((id) => id !== activity.id)
+                  ))}
+                />
+                <span className="ai-chat__suggestion-details">
+                  <span className="ai-chat__suggestion-time">{activity.timeRange} · {activity.category}</span>
+                  <strong>{activity.title}</strong>
+                  <span>{activity.description}</span>
+                  <b>{activity.costLabel}</b>
+                </span>
+              </label>
+            ))}
+            <div className="ai-chat__suggestion-actions">
+              <button type="button" disabled={suggestionsAdded} onClick={() => handleAddSuggestions(suggestions.filter((activity) => selectedSuggestionIds.includes(activity.id)))}>
+                <PlusCircle className="ai-chat__action-icon" /> Add selected
+              </button>
+              <button type="button" disabled={suggestionsAdded} onClick={() => handleAddSuggestions(suggestions)}>
+                <PlusCircle className="ai-chat__action-icon" /> Add all
+              </button>
+            </div>
+          </section>
+        )}
       </div>
 
       {/* Input bar bottom area */}

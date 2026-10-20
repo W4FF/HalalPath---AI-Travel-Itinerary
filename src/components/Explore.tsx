@@ -32,19 +32,13 @@ function mapFoursquarePlace(place: FoursquarePlace): Place {
       .filter(Boolean)
       .join(', ')
     || 'Osaka, Japan';
-  const description = place.description?.trim()
-    || `${place.name} is listed as ${categoryNames[0] ?? 'a place'} in Foursquare.`;
-  const halalText = `${place.name} ${categoryText} ${place.description ?? ''}`;
+  const description = `${place.name} is listed as ${categoryNames[0] ?? 'a place'} in Foursquare.`;
+  const halalText = `${place.name} ${categoryText}`;
   const halalStatus: NonNullable<Place['halalStatus']> = /\b(not halal|non-halal|non halal)\b/i.test(halalText)
     ? 'not-halal'
     : /\bhalal\b/i.test(halalText)
       ? 'mentioned'
       : 'not-listed';
-  const photo = place.photos?.[0];
-  const priceLevel = typeof place.price === 'number' && place.price >= 1 && place.price <= 4
-    ? place.price
-    : undefined;
-
   return {
     id: place.fsq_place_id,
     name: place.name,
@@ -52,7 +46,7 @@ function mapFoursquarePlace(place: FoursquarePlace): Place {
     tags: categoryNames,
     locationName,
     city: place.location?.locality ?? 'Osaka',
-    imageUrl: photo ? `${photo.prefix}300x300${photo.suffix}` : '',
+    imageUrl: '',
     description,
     detailedDescription: description,
     estimatedCost: {
@@ -60,9 +54,8 @@ function mapFoursquarePlace(place: FoursquarePlace): Place {
       student: 'Not listed',
       child: 'Not listed',
     },
-    openingHours: place.hours?.display ?? 'Hours not listed',
+    openingHours: 'Not requested in this search',
     lastEntry: 'Not listed',
-    priceLevel,
     halalStatus,
     source: 'foursquare',
   };
@@ -222,10 +215,10 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
                         <span className="explore__cost-label">
                           {selectedPlace.priceLevel
                             ? `${'$'.repeat(selectedPlace.priceLevel)} (${selectedPlace.priceLevel}/4)`
-                            : 'Not listed'}
+                            : 'Not requested'}
                         </span>
                       </div>
-                      <p>Price level is a general range, not an exact menu price.</p>
+                      <p>Price and opening hours are not requested in the free-tier search.</p>
                     </>
                   ) : (
                     <>
@@ -258,7 +251,7 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
                     <span>{selectedPlace.openingHours}</span>
                   </div>
                   {selectedPlace.source === 'foursquare' ? (
-                    <p className="explore__last-entry">{selectedPlace.openingHours === 'Hours not listed' ? 'Hours not listed by Foursquare' : 'Hours provided by Foursquare'}</p>
+                    <p className="explore__last-entry">Opening hours are not requested in the free-tier search.</p>
                   ) : (
                     <p className="explore__last-entry">Last entry at {selectedPlace.lastEntry}</p>
                   )}
