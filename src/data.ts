@@ -34,21 +34,21 @@ export const INITIAL_EXPENSES: Expense[] = [
   {
     id: 'exp-1',
     title: 'Halal Ramen Lunch',
-    category: 'Dining',
+    category: 'Food',
     amount: 3500,
     time: '1:20 PM'
   },
   {
     id: 'exp-2',
     title: 'Subway Day Pass',
-    category: 'Transport',
+    category: 'Public transport',
     amount: 1200,
     time: '10:15 AM'
   },
   {
     id: 'exp-3',
     title: 'Entry: Gion Museum',
-    category: 'Sightseeing',
+    category: 'Entry ticket',
     amount: 1500,
     time: '3:45 PM'
   }

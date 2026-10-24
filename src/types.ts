@@ -30,14 +30,30 @@ export interface Activity {
   costAmount: number;
   locationName?: string;
   dayNumber?: number;
+  transportDistanceKm?: number;
+  transportFare?: number;
+  transportMode?: string;
+  transportEstimateSource?: 'demo' | 'manual';
 }
 
 export interface Expense {
   id: string;
   title: string;
-  category: 'Dining' | 'Transport' | 'Sightseeing' | 'Stay';
+  category: BudgetCategory;
   amount: number;
   time: string;
+  receiptImage?: string;
+}
+
+export type BudgetCategory = 'Food' | 'Public transport' | 'Shopping' | 'Entry ticket';
+
+export type BudgetPlan = Record<BudgetCategory, number>;
+
+export interface DayPassPlan {
+  name: string;
+  price: string;
+  area: string;
+  startLocation?: string;
 }
 
 export interface ChatMessage {

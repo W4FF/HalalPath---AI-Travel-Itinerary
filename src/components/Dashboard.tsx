@@ -6,12 +6,16 @@ interface DashboardProps {
   onNavigateToTab: (tab: 'home' | 'explore' | 'itinerary') => void;
   onOpenPrayerTimes: () => void;
   onOpenBudgetAnalysis: () => void;
+  budgetTotal: number;
+  budgetSpent: number;
 }
 
 export default function Dashboard({
   onNavigateToTab,
   onOpenPrayerTimes,
   onOpenBudgetAnalysis,
+  budgetTotal,
+  budgetSpent,
 }: DashboardProps) {
   const [timeLeft, setTimeLeft] = useState({ hours: 1, minutes: 24, seconds: 45 });
   const [directionRequested, setDirectionRequested] = useState(false);
@@ -35,6 +39,10 @@ export default function Dashboard({
   }, []);
 
   const formatNumber = (num: number) => num.toString().padStart(2, '0');
+  const budgetRemaining = budgetTotal - budgetSpent;
+  const budgetPercent = budgetTotal > 0
+    ? Math.min(100, Math.round((budgetSpent / budgetTotal) * 100))
+    : budgetSpent > 0 ? 100 : 0;
 
   return (
     <div className="dashboard">
@@ -101,31 +109,31 @@ export default function Dashboard({
             <div className="dashboard__budget-label">
               <Wallet className="dashboard__budget-icon" />
               <h3 className="dashboard__eyebrow">
-                Daily Budget
+                Trip Budget
               </h3>
             </div>
-            <span className="dashboard__budget-status">
-              On Track
-            </span>
+            <span className="dashboard__budget-status">Japan</span>
           </div>
 
           <div className="dashboard__budget-details">
             <div className="dashboard__budget-amount">
-              <span className="dashboard__budget-total">¥12,450</span>
-              <span className="dashboard__budget-subtitle">/ ¥15,000 left</span>
+              <span className="dashboard__budget-total">¥{budgetSpent.toLocaleString()}</span>
+              <span className="dashboard__budget-subtitle">/ ¥{budgetTotal.toLocaleString()} spent</span>
             </div>
 
             {/* Progress Bar */}
             <div className="dashboard__progress-track">
               <div
                 className="dashboard__progress-value"
-                style={{ width: '17%' }}
+                style={{ width: `${budgetPercent}%` }}
               ></div>
             </div>
 
             <div className="dashboard__budget-summary">
-              <span>Spent: ¥2,550</span>
-              <span>17% used</span>
+              <span>{budgetRemaining < 0
+                ? `Over by ¥${Math.abs(budgetRemaining).toLocaleString()}`
+                : `¥${budgetRemaining.toLocaleString()} remaining`}</span>
+              <span>{budgetPercent}% used</span>
             </div>
           </div>
         </article>

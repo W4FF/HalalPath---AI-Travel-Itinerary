@@ -1,17 +1,41 @@
 import React, { useEffect, useState } from 'react';
 import './Itinerary.css';
-import { ArrowRight, ArrowRightLeft, Calendar, Clock, MapPin, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
-import { Activity } from '../types';
+import { ArrowRight, ArrowRightLeft, Calendar, Clock, MapPin, Navigation, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
+import { Activity, DayPassPlan } from '../types';
 import { api, FoursquarePlace } from '../utils/apiService';
+
+function createDemoTransitEstimate(from: string, to: string): { distanceKm: number; fare: number } {
+  const routeKey = `${from.trim().toLowerCase()}->${to.trim().toLowerCase()}`;
+  let hash = 0;
+  for (let index = 0; index < routeKey.length; index += 1) {
+    hash = (hash * 31 + routeKey.charCodeAt(index)) >>> 0;
+  }
+  const distanceKm = Number((1.5 + (hash % 130) / 10).toFixed(1));
+  const fare = Math.round((180 + distanceKm * 35) / 10) * 10;
+  return { distanceKm, fare };
+}
 
 interface ItineraryProps {
   itinerary: Activity[];
+  budgetTotal: number;
+  budgetSpent: number;
   dayCount: number;
   selectedDay: number;
   onSelectDay: (day: number) => void;
   onAddDay: () => void;
   onAddActivity: (activity: Activity) => void;
   onDeleteActivity: (activityId: string) => void;
+  onUpdateTransport: (
+    activityId: string,
+    details: {
+      transportDistanceKm?: number;
+      transportFare?: number;
+      transportMode?: string;
+      transportEstimateSource?: 'demo' | 'manual';
+    },
+  ) => void;
+  dayPassPlans: Record<number, DayPassPlan>;
+  onUpdateDayPass: (day: number, plan: DayPassPlan) => void;
   onOpenBudgetAnalysis: () => void;
   onOpenAlternatives: () => void;
   onOpenAiConsultant: () => void;
@@ -20,18 +44,51 @@ interface ItineraryProps {
 
 export default function Itinerary({
   itinerary,
+  budgetTotal,
+  budgetSpent,
   dayCount,
   selectedDay,
   onSelectDay,
   onAddDay,
   onAddActivity,
   onDeleteActivity,
+  onUpdateTransport,
+  dayPassPlans,
+  onUpdateDayPass,
   onOpenBudgetAnalysis,
   onOpenAlternatives,
   onOpenAiConsultant,
   onOpenShareModal,
 }: ItineraryProps) {
   const dayActivities = itinerary.filter((activity) => (activity.dayNumber ?? 1) === selectedDay);
+  const dayTransportFare = dayActivities.reduce((sum, activity) => sum + (activity.transportFare ?? 0), 0);
+  const dayTransportDistance = dayActivities.reduce((sum, activity) => sum + (activity.transportDistanceKm ?? 0), 0);
+  const currentDayPass = dayPassPlans[selectedDay] ?? { name: '', price: '', area: '', startLocation: '' };
+  const { name: dayPassName, price: dayPassPrice, area: dayPassArea } = currentDayPass;
+  const updateDayPass = (updates: Partial<DayPassPlan>) => {
+    onUpdateDayPass(selectedDay, { ...currentDayPass, ...updates });
+  };
+  const updateDemoEstimate = (activity: Activity, index: number) => {
+    const from = index === 0
+      ? currentDayPass.startLocation?.trim() || currentDayPass.area.trim() || 'Nearby starting area'
+      : dayActivities[index - 1].locationName || dayActivities[index - 1].title;
+    const to = activity.locationName || activity.title;
+    const estimate = createDemoTransitEstimate(from, to);
+    onUpdateTransport(activity.id, {
+      transportDistanceKm: estimate.distanceKm,
+      transportFare: estimate.fare,
+      transportMode: 'Train / subway',
+      transportEstimateSource: 'demo',
+    });
+  };
+  const numericDayPassPrice = Number(dayPassPrice);
+  const hasDayPassPrice = dayPassPrice !== '' && Number.isFinite(numericDayPassPrice) && numericDayPassPrice >= 0;
+  const dayPassSearchArea = dayPassArea.trim()
+    || dayActivities.find((activity) => activity.locationName)?.locationName
+    || 'Japan';
+  const dayPassSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(`${dayPassSearchArea} public transport day pass official`)}`;
+  const budgetPercent = budgetTotal > 0 ? Math.min(100, Math.round((budgetSpent / budgetTotal) * 100)) : 0;
+  const budgetRemaining = Math.max(0, budgetTotal - budgetSpent);
   const [swappedLunch, setSwappedLunch] = useState(false);
   const [showAddOptions, setShowAddOptions] = useState(false);
   const [showManualForm, setShowManualForm] = useState(false);
@@ -48,6 +105,30 @@ export default function Itinerary({
   const [placeResults, setPlaceResults] = useState<FoursquarePlace[]>([]);
   const [isSearchingPlaces, setIsSearchingPlaces] = useState(false);
   const [placeSearchError, setPlaceSearchError] = useState('');
+  const activeActivity = selectedActivity
+    ? itinerary.find((activity) => activity.id === selectedActivity.id) ?? selectedActivity
+    : null;
+  const activeActivityIndex = activeActivity
+    ? dayActivities.findIndex((activity) => activity.id === activeActivity.id)
+    : -1;
+  const activeTransitOrigin = activeActivityIndex > 0
+    ? dayActivities[activeActivityIndex - 1].locationName || dayActivities[activeActivityIndex - 1].title
+    : currentDayPass.startLocation?.trim() || '';
+
+  const updateActivityTransport = (
+    activityId: string,
+    details: {
+      transportDistanceKm?: number;
+      transportFare?: number;
+      transportMode?: string;
+      transportEstimateSource?: 'demo' | 'manual';
+    },
+  ) => {
+    onUpdateTransport(activityId, details);
+    setSelectedActivity((current) =>
+      current?.id === activityId ? { ...current, ...details } : current,
+    );
+  };
 
   useEffect(() => {
     const query = placeSearch.trim();
@@ -63,7 +144,7 @@ export default function Itinerary({
     const timeoutId = window.setTimeout(() => {
       setIsSearchingPlaces(true);
       setPlaceSearchError('');
-      api.fetchPlaces(query, 'Osaka', controller.signal)
+      api.fetchPlaces(query, 'Japan', controller.signal)
         .then((places) => {
           if (isCurrentRequest) setPlaceResults(places);
         })
@@ -147,7 +228,7 @@ export default function Itinerary({
 
   return (
     <div className="itinerary">
-      {selectedActivity && (
+      {activeActivity && (
         <div
           className="itinerary__detail-backdrop"
           onClick={() => setSelectedActivity(null)}
@@ -158,6 +239,7 @@ export default function Itinerary({
             role="dialog"
             aria-modal="true"
             aria-labelledby="itinerary-detail-title"
+            aria-describedby="itinerary-detail-description"
             onClick={(event) => event.stopPropagation()}
           >
             <button
@@ -168,17 +250,149 @@ export default function Itinerary({
             >
               <X className="itinerary__small-icon" />
             </button>
-            <span className="itinerary__detail-category">{selectedActivity.category}</span>
-            <h2 id="itinerary-detail-title">{selectedActivity.title}</h2>
-            <p className="itinerary__detail-description">{selectedActivity.description}</p>
-            {selectedActivity.locationName && (
-              <p className="itinerary__detail-location"><MapPin className="itinerary__small-icon" />{selectedActivity.locationName}</p>
+            <span className="itinerary__detail-category">{activeActivity.category}</span>
+            <h2 id="itinerary-detail-title">{activeActivity.title}</h2>
+            <p id="itinerary-detail-description" className="itinerary__detail-description">{activeActivity.description}</p>
+            {activeActivity.locationName && (
+              <p className="itinerary__detail-location"><MapPin className="itinerary__small-icon" />{activeActivity.locationName}</p>
             )}
             <div className="itinerary__detail-facts">
-              <div><span>Planned time</span><strong>{selectedActivity.timeRange}</strong></div>
-              <div><span>Estimated cost</span><strong>{selectedActivity.costLabel}</strong></div>
+              <div><span>Planned time</span><strong>{activeActivity.timeRange}</strong></div>
+              <div><span>Estimated cost</span><strong>{activeActivity.costLabel}</strong></div>
             </div>
             <p className="itinerary__detail-note">Place information and prices may change. Confirm current details with the venue before your visit.</p>
+            {activeActivityIndex >= 0 && (
+              <>
+                <section className="itinerary__detail-transit" aria-label="Transit estimate to this stop">
+                  <div className="itinerary__detail-transit-heading">
+                    <div>
+                      <h3>Getting here</h3>
+                      <p>
+                        {activeTransitOrigin
+                          ? `${activeTransitOrigin} → ${activeActivity.title}`
+                          : `Starting point → ${activeActivity.title}`}
+                      </p>
+                    </div>
+                    <button type="button" onClick={() => updateDemoEstimate(activeActivity, activeActivityIndex)}>
+                      Estimate (demo)
+                    </button>
+                  </div>
+                  <p className="itinerary__detail-transit-disclaimer">
+                    {activeActivity.transportEstimateSource === 'demo'
+                      ? 'Demo estimate only. This is illustrative and is not a real route or transit fare.'
+                      : 'No live transit pricing is connected. Enter a known estimate or use the demo.'}
+                  </p>
+                  <div className="itinerary__transit-leg-fields">
+                    {activeActivityIndex === 0 && (
+                      <label>
+                        Starting point
+                        <input
+                          value={currentDayPass.startLocation ?? ''}
+                          onChange={(event) => updateDayPass({ startLocation: event.target.value })}
+                          placeholder="Hotel, station, or address"
+                        />
+                      </label>
+                    )}
+                    <label>
+                      Distance (km)
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.1"
+                        value={activeActivity.transportDistanceKm ?? ''}
+                        onChange={(event) => updateActivityTransport(activeActivity.id, {
+                          transportDistanceKm: event.target.value === '' ? undefined : Number(event.target.value),
+                          transportEstimateSource: 'manual',
+                        })}
+                        placeholder="e.g. 4.2"
+                      />
+                    </label>
+                    <label>
+                      Fare (¥)
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={activeActivity.transportFare ?? ''}
+                        onChange={(event) => updateActivityTransport(activeActivity.id, {
+                          transportFare: event.target.value === '' ? undefined : Number(event.target.value),
+                          transportEstimateSource: 'manual',
+                        })}
+                        placeholder="e.g. 230"
+                      />
+                    </label>
+                    <label>
+                      Transport
+                      <select
+                        value={activeActivity.transportMode ?? ''}
+                        onChange={(event) => updateActivityTransport(activeActivity.id, {
+                          transportMode: event.target.value || undefined,
+                          transportEstimateSource: 'manual',
+                        })}
+                      >
+                        <option value="">Choose mode</option>
+                        <option value="Train / subway">Train / subway</option>
+                        <option value="Bus">Bus</option>
+                        <option value="Ferry">Ferry</option>
+                        <option value="Taxi">Taxi</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div className="itinerary__detail-transit-facts">
+                    <span>Distance: <strong>{activeActivity.transportDistanceKm !== undefined ? `${activeActivity.transportDistanceKm} km` : 'Not estimated'}</strong></span>
+                    <span>Fare: <strong>{activeActivity.transportFare !== undefined ? `¥${activeActivity.transportFare.toLocaleString()}` : 'Not estimated'}</strong></span>
+                  </div>
+                  {activeTransitOrigin && (
+                    <a
+                      className="itinerary__detail-directions"
+                      href={`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(activeTransitOrigin)}&destination=${encodeURIComponent(activeActivity.locationName || activeActivity.title)}&travelmode=transit`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <Navigation className="itinerary__small-icon" /> Check transit directions
+                    </a>
+                  )}
+                </section>
+
+                <section className="itinerary__detail-day-pass">
+                  <div className="itinerary__detail-transit-heading">
+                    <div>
+                      <h3>Day pass comparison · Day {selectedDay}</h3>
+                      <p>Today’s estimated transit total: ¥{dayTransportFare.toLocaleString()}</p>
+                    </div>
+                    <a href={dayPassSearchUrl} target="_blank" rel="noreferrer">
+                      Find local passes <Navigation className="itinerary__small-icon" />
+                    </a>
+                  </div>
+                  <div className="itinerary__day-pass-fields">
+                    <label>
+                      Area / city
+                      <input value={dayPassArea} onChange={(event) => updateDayPass({ area: event.target.value })} placeholder={dayPassSearchArea} />
+                    </label>
+                    <label>
+                      Pass name
+                      <input value={dayPassName} onChange={(event) => updateDayPass({ name: event.target.value })} placeholder="e.g. City subway day pass" />
+                    </label>
+                    <label>
+                      Pass price (¥)
+                      <input type="number" min="0" step="1" value={dayPassPrice} onChange={(event) => updateDayPass({ price: event.target.value })} placeholder="Enter local price" />
+                    </label>
+                  </div>
+                  {hasDayPassPrice && dayTransportFare > 0 && (
+                    <p className={`itinerary__day-pass-result ${numericDayPassPrice < dayTransportFare ? 'itinerary__day-pass-result--save' : ''}`}>
+                      {numericDayPassPrice < dayTransportFare
+                        ? `${dayPassName.trim() || 'This pass'} could save ¥${(dayTransportFare - numericDayPassPrice).toLocaleString()} versus individual fares.`
+                        : numericDayPassPrice > dayTransportFare
+                          ? `Pay-as-you-go is ¥${(numericDayPassPrice - dayTransportFare).toLocaleString()} cheaper.`
+                          : 'The pass and individual fare estimates are the same.'}
+                      {' '}Confirm current price and coverage with the operator.
+                    </p>
+                  )}
+                  {dayTransportFare === 0 && <p className="itinerary__day-pass-note">Add fare estimates for this day to compare with a pass. Availability and prices vary by city.</p>}
+                </section>
+              </>
+            )}
           </section>
         </div>
       )}
@@ -194,32 +408,32 @@ export default function Itinerary({
             <div className="itinerary__card-heading">
               <h2 className="itinerary__eyebrow">Trip Budget</h2>
               <span className="itinerary__city-badge">
-                Osaka
+                Japan
               </span>
             </div>
             <div>
               <div className="itinerary__budget-details">
                 <div className="itinerary__amount-group">
                   <span className="itinerary__amount">
-                    {swappedLunch ? '¥7,200' : '¥8,500'}
+                    ¥{budgetSpent.toLocaleString()}
                   </span>
                   <span className="itinerary__budget-limit">
-                    / ¥15,000
+                    / ¥{budgetTotal.toLocaleString()}
                   </span>
                 </div>
                 <span className="itinerary__budget-percent">
-                  {swappedLunch ? '48%' : '56%'}
+                  {budgetPercent}%
                 </span>
               </div>
               {/* Progress Bar */}
               <div className="itinerary__progress-track">
                 <div
                   className="itinerary__progress-value"
-                  style={{ width: swappedLunch ? '48%' : '56%' }}
+                  style={{ width: `${budgetPercent}%` }}
                 ></div>
               </div>
               <p className="itinerary__remaining">
-                {swappedLunch ? '¥7,800 remaining today' : '¥6,500 remaining today'}
+                ¥{budgetRemaining.toLocaleString()} remaining for the trip
               </p>
             </div>
           </div>
@@ -271,6 +485,13 @@ export default function Itinerary({
             <button type="button" className="itinerary__add-day-button" onClick={onAddDay}>
               <Plus className="itinerary__small-icon" /> Add day
             </button>
+          </div>
+
+          <div className="itinerary__transit-summary" aria-label={`Day ${selectedDay} transport estimate`}>
+            <Navigation className="itinerary__transit-summary-icon" />
+            <span>Transport estimate · Day {selectedDay}</span>
+            <strong>¥{dayTransportFare.toLocaleString()}</strong>
+            <span>{dayTransportDistance.toFixed(1)} km</span>
           </div>
 
           <div className="itinerary__activity-list">
@@ -448,7 +669,7 @@ export default function Itinerary({
                 Back to add options
               </button>
               <label className="itinerary__field">
-                Search destination in Osaka
+                Search destination in Japan
                 <input
                   required
                   value={placeSearch}

@@ -31,7 +31,7 @@ class ApiService {
 
   public async fetchPlaces(
     query: string,
-    near = 'Osaka',
+    near = 'Japan',
     signal?: AbortSignal,
   ): Promise<FoursquarePlace[]> {
     const params = new URLSearchParams({

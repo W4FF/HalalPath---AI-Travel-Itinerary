@@ -31,6 +31,17 @@
 .itinerary__date { @apply text-xs text-slate-400 font-bold uppercase tracking-wider; }
 .itinerary__activity-list { @apply flex flex-col; }
 .itinerary__activity-row { @apply relative flex gap-4 pb-6; }
+.itinerary__transit-summary { @apply flex items-center gap-2 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-[10px] font-semibold text-slate-600; }
+.itinerary__transit-summary-icon { @apply w-4 h-4 shrink-0 text-emerald-700; }
+.itinerary__transit-summary strong { @apply ml-auto text-xs font-black text-emerald-800; }
+.itinerary__day-pass-heading { @apply flex flex-wrap items-center justify-between gap-2; }
+.itinerary__day-pass-heading a { @apply inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:underline; }
+.itinerary__day-pass-fields { @apply grid grid-cols-1 sm:grid-cols-3 gap-2; }
+.itinerary__day-pass-fields label, .itinerary__transit-leg-fields label { @apply flex flex-col gap-1 text-[9px] font-bold uppercase tracking-wider text-slate-500; }
+.itinerary__day-pass-fields input, .itinerary__transit-leg-fields input, .itinerary__transit-leg-fields select { @apply min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold normal-case tracking-normal text-slate-700 outline-none focus:border-emerald-600; }
+.itinerary__day-pass-result, .itinerary__day-pass-note { @apply text-[10px] leading-relaxed text-slate-600; }
+.itinerary__day-pass-result--save { @apply font-bold text-emerald-800; }
+.itinerary__transit-leg-fields { @apply grid grid-cols-1 sm:grid-cols-3 gap-2; }
 .itinerary__connector { @apply absolute left-[19px] top-10 bottom-0 w-0.5 bg-slate-100 z-0; }
 .itinerary__activity-node-wrap { @apply relative z-10 flex flex-col items-center mt-1; }
 .itinerary__activity-node { @apply w-10 h-10 rounded-full border-4 border-white flex items-center justify-center shadow-sm text-xs font-black; }
@@ -84,7 +95,7 @@
 .itinerary__form-error { @apply text-xs font-semibold text-red-600; }
 .itinerary__activity-card[role="button"] { @apply cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600; }
 .itinerary__detail-backdrop { @apply fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4; }
-.itinerary__detail-dialog { @apply relative w-full max-w-lg rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl flex flex-col gap-4; }
+.itinerary__detail-dialog { @apply relative w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl flex flex-col gap-4; }
 .itinerary__detail-close { @apply absolute right-4 top-4 rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer; }
 .itinerary__detail-category { @apply self-start rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700; }
 .itinerary__detail-dialog h2 { @apply pr-8 text-xl font-bold text-slate-900; }
@@ -95,6 +106,16 @@
 .itinerary__detail-facts span { @apply text-[10px] font-bold uppercase tracking-wider text-slate-400; }
 .itinerary__detail-facts strong { @apply text-sm text-slate-800; }
 .itinerary__detail-note { @apply border-t border-slate-100 pt-3 text-[10px] leading-relaxed text-slate-400; }
+.itinerary__detail-transit, .itinerary__detail-day-pass { @apply rounded-2xl border border-slate-200 bg-slate-50 p-4 flex flex-col gap-3; }
+.itinerary__detail-transit-heading { @apply flex flex-wrap justify-between items-center gap-3; }
+.itinerary__detail-transit-heading h3 { @apply text-xs font-bold text-slate-800; }
+.itinerary__detail-transit-heading p { @apply mt-1 text-[10px] text-slate-500; }
+.itinerary__detail-transit-heading button { @apply rounded-xl bg-amber-100 px-3 py-2 text-[10px] font-bold text-amber-900 hover:bg-amber-200; }
+.itinerary__detail-transit-heading a { @apply inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700; }
+.itinerary__detail-transit-disclaimer { @apply text-[10px] leading-relaxed text-slate-500; }
+.itinerary__detail-transit-facts { @apply flex flex-wrap gap-3 text-[10px] text-slate-500; }
+.itinerary__detail-transit-facts strong { @apply text-slate-800; }
+.itinerary__detail-directions { @apply inline-flex items-center gap-1 self-start rounded-xl border border-emerald-200 bg-white px-3 py-2 text-[10px] font-bold text-emerald-800; }
 .itinerary__place-search-status { @apply text-[11px] text-slate-500; }
 .itinerary__place-search-error { @apply text-[11px] font-semibold text-red-600; }
 .itinerary__place-results { @apply max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white; }
@@ -102,6 +123,14 @@
 .itinerary__place-result strong { @apply text-xs font-bold text-slate-800; }
 .itinerary__place-result span { @apply text-[10px] text-slate-500; }
 .itinerary__day-selector { @apply flex items-center gap-2 overflow-x-auto pb-1; }
+
+@media (max-width: 640px) {
+  .itinerary__detail-backdrop { @apply items-stretch p-0; }
+  .itinerary__detail-dialog { @apply h-[100dvh] max-h-[100dvh] w-full max-w-none rounded-none border-0 px-4 pt-6 pb-8; }
+  .itinerary__detail-close { @apply sticky top-0 z-10 self-end -mb-8 bg-white shadow-sm; }
+  .itinerary__detail-facts { @apply grid-cols-1; }
+  .itinerary__transit-summary { @apply flex-wrap; }
+}
 .itinerary__day-tab { @apply inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-500 hover:border-emerald-300 hover:text-emerald-700 cursor-pointer; }
 .itinerary__day-tab--active { @apply border-emerald-700 bg-emerald-700 text-white hover:border-emerald-800 hover:text-white; }
 .itinerary__day-count { @apply flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-100 px-1 text-[10px] text-slate-500; }

@@ -31,7 +31,7 @@ function mapFoursquarePlace(place: FoursquarePlace): Place {
     || [place.location?.address, place.location?.locality, place.location?.region, place.location?.country]
       .filter(Boolean)
       .join(', ')
-    || 'Osaka, Japan';
+    || 'Japan';
   const description = `${place.name} is listed as ${categoryNames[0] ?? 'a place'} in Foursquare.`;
   const halalText = `${place.name} ${categoryText}`;
   const halalStatus: NonNullable<Place['halalStatus']> = /\b(not halal|non-halal|non halal)\b/i.test(halalText)
@@ -45,7 +45,7 @@ function mapFoursquarePlace(place: FoursquarePlace): Place {
     category,
     tags: categoryNames,
     locationName,
-    city: place.location?.locality ?? 'Osaka',
+    city: place.location?.locality ?? place.location?.region ?? place.location?.country ?? 'Japan',
     imageUrl: '',
     description,
     detailedDescription: description,
@@ -75,6 +75,7 @@ function halalStatusRank(status: Place['halalStatus']): number {
 
 export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchLocation, setSearchLocation] = useState('Japan');
   const [selectedCategory, setSelectedCategory] = useState<'All' | 'Landmark' | 'Restaurant' | 'Mosque' | 'Entertainment'>('All');
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
   const [showAddSuccess, setShowAddSuccess] = useState(false);
@@ -95,7 +96,7 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
         ? [query, `${query} halal`]
         : [query];
       Promise.allSettled(
-        [...new Set(queries)].map((placeQuery) => api.fetchPlaces(placeQuery, 'Osaka', controller.signal)),
+        [...new Set(queries)].map((placeQuery) => api.fetchPlaces(placeQuery, searchLocation.trim() || 'Japan', controller.signal)),
       )
         .then((results) => {
           const successfulResults = results.filter(
@@ -135,7 +136,7 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [searchQuery, selectedCategory]);
+  }, [searchLocation, searchQuery, selectedCategory]);
 
   const filteredPlaces = apiPlaces.filter((place) => {
     const matchesCategory =
@@ -345,11 +346,22 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
         <h2 className="explore__heading">
           Where to next?
         </h2>
+        <label className="explore__location-field">
+          <MapPin className="explore__location-icon" />
+          <span>Explore location</span>
+          <input
+            aria-label="Explore location"
+            type="text"
+            value={searchLocation}
+            onChange={(event) => setSearchLocation(event.target.value)}
+            placeholder="Japan, Tokyo, Kyoto..."
+          />
+        </label>
         <div className="explore__search">
           <Search className="explore__search-icon" />
           <input
             type="text"
-            placeholder="Search Osaka..."
+            placeholder={`Search ${searchLocation.trim() || 'Japan'}...`}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="explore__search-input"
@@ -402,7 +414,7 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
       {/* Trending Bento Grid section */}
       <section className="explore__trending">
         <div className="explore__trending-heading">
-          <h3 className="explore__trending-title">Trending in Osaka</h3>
+          <h3 className="explore__trending-title">Places in {searchLocation.trim() || 'Japan'}</h3>
           {isLoadingPlaces && <span className="explore__view-all">Searching...</span>}
         </div>
         {selectedCategory === 'Restaurant' && (
@@ -420,7 +432,7 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
         {filteredPlaces.length === 0 ? (
           <div className="explore__empty" role="status">
             {isLoadingPlaces
-              ? 'Searching places in Osaka...'
+              ? `Searching places in ${searchLocation.trim() || 'Japan'}...`
               : placesError
                 ? 'Live places are unavailable. Check the API key and try again.'
                 : 'No places found. Try another search or category.'}

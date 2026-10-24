@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import './App.css';
 import { Home, Compass, Calendar, Menu, Bell, Sparkles, X, Heart, Shield, HelpCircle, Check, Share2 } from 'lucide-react';
 import { INITIAL_ITINERARY } from './data';
-import { Place, Activity } from './types';
+import { Place, Activity, BudgetPlan, DayPassPlan, Expense } from './types';
 import { logError, safeSync } from './utils/errorHandler';
 
 // Components
@@ -14,6 +14,66 @@ import BudgetAnalysis from './components/BudgetAnalysis';
 import Alternatives from './components/Alternatives';
 import ShareModal from './components/ShareModal';
 import AiChatAssistant from './components/AiChatAssistant';
+
+const DEFAULT_BUDGET_PLAN: BudgetPlan = {
+  Food: 30000,
+  'Public transport': 10000,
+  Shopping: 15000,
+  'Entry ticket': 15000,
+};
+
+function isBudgetPlan(value: unknown): value is BudgetPlan {
+  if (typeof value !== 'object' || value === null) return false;
+  return ['Food', 'Public transport', 'Shopping', 'Entry ticket'].every((category) => {
+    const amount = (value as Record<string, unknown>)[category];
+    return typeof amount === 'number' && Number.isFinite(amount) && amount >= 0;
+  });
+}
+
+function isExpense(value: unknown): value is Expense {
+  if (typeof value !== 'object' || value === null) return false;
+  const expense = value as Record<string, unknown>;
+  return typeof expense.id === 'string'
+    && typeof expense.title === 'string'
+    && ['Food', 'Public transport', 'Shopping', 'Entry ticket'].includes(String(expense.category))
+    && typeof expense.amount === 'number'
+    && Number.isFinite(expense.amount)
+    && expense.amount >= 0
+    && typeof expense.time === 'string'
+    && (expense.receiptImage === undefined || typeof expense.receiptImage === 'string');
+}
+
+function isActivity(value: unknown): value is Activity {
+  if (typeof value !== 'object' || value === null) return false;
+  const activity = value as Record<string, unknown>;
+  return typeof activity.id === 'string'
+    && typeof activity.timeRange === 'string'
+    && typeof activity.title === 'string'
+    && typeof activity.description === 'string'
+    && ['Sightseeing', 'Halal Food', 'Dining', 'Prayer', 'Transit'].includes(String(activity.category))
+    && typeof activity.costLabel === 'string'
+    && typeof activity.costAmount === 'number'
+    && Number.isFinite(activity.costAmount)
+    && activity.costAmount >= 0
+    && (activity.locationName === undefined || typeof activity.locationName === 'string')
+    && (activity.dayNumber === undefined || (Number.isInteger(activity.dayNumber) && Number(activity.dayNumber) >= 1))
+    && (activity.transportDistanceKm === undefined || (typeof activity.transportDistanceKm === 'number' && Number.isFinite(activity.transportDistanceKm) && activity.transportDistanceKm >= 0))
+    && (activity.transportFare === undefined || (typeof activity.transportFare === 'number' && Number.isFinite(activity.transportFare) && activity.transportFare >= 0))
+    && (activity.transportMode === undefined || typeof activity.transportMode === 'string')
+    && (activity.transportEstimateSource === undefined || ['demo', 'manual'].includes(String(activity.transportEstimateSource)));
+}
+
+function isDayPassPlans(value: unknown): value is Record<number, DayPassPlan> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  return Object.values(value).every((plan) =>
+    typeof plan === 'object'
+    && plan !== null
+    && typeof plan.name === 'string'
+    && typeof plan.price === 'string'
+    && typeof plan.area === 'string'
+    && (plan.startLocation === undefined || typeof plan.startLocation === 'string')
+  );
+}
 
 function sortActivitiesByTime(activities: Activity[]): Activity[] {
   const getStartMinutes = (activity: Activity) => {
@@ -36,9 +96,97 @@ export default function App() {
   const [notificationMessage, setNotificationMessage] = useState<string | null>(null);
 
   // Dynamic state for itinerary
-  const [itinerary, setItinerary] = useState<Activity[]>(INITIAL_ITINERARY);
+  const [itinerary, setItinerary] = useState<Activity[]>(() => {
+    try {
+      const savedItinerary = window.localStorage.getItem('halalpath-itinerary');
+      if (!savedItinerary) return INITIAL_ITINERARY;
+      const parsedItinerary: unknown = JSON.parse(savedItinerary);
+      if (Array.isArray(parsedItinerary) && parsedItinerary.every(isActivity)) return parsedItinerary;
+      throw new Error('Saved itinerary has an invalid format.');
+    } catch (error) {
+      logError('Failed to load saved itinerary', error, 'App.itinerary');
+      return INITIAL_ITINERARY;
+    }
+  });
   const [itineraryDayCount, setItineraryDayCount] = useState(3);
   const [selectedItineraryDay, setSelectedItineraryDay] = useState(1);
+  const [budgetPlan, setBudgetPlan] = useState<BudgetPlan>(() => {
+    try {
+      const savedPlan = window.localStorage.getItem('halalpath-budget-plan');
+      if (!savedPlan) return DEFAULT_BUDGET_PLAN;
+      const parsedPlan: unknown = JSON.parse(savedPlan);
+      if (isBudgetPlan(parsedPlan)) return parsedPlan;
+      throw new Error('Saved budget plan has an invalid format.');
+    } catch (error) {
+      logError('Failed to load saved budget plan', error, 'App.budgetPlan');
+      return DEFAULT_BUDGET_PLAN;
+    }
+  });
+  const [expenses, setExpenses] = useState<Expense[]>(() => {
+    try {
+      const savedExpenses = window.localStorage.getItem('halalpath-budget-expenses');
+      if (!savedExpenses) return [];
+      const parsedExpenses: unknown = JSON.parse(savedExpenses);
+      if (Array.isArray(parsedExpenses) && parsedExpenses.every(isExpense)) return parsedExpenses;
+      throw new Error('Saved expenses have an invalid format.');
+    } catch (error) {
+      logError('Failed to load saved expenses', error, 'App.expenses');
+      return [];
+    }
+  });
+  const [dayPassPlans, setDayPassPlans] = useState<Record<number, DayPassPlan>>(() => {
+    try {
+      const savedPlans = window.localStorage.getItem('halalpath-day-pass-plans');
+      if (!savedPlans) return {};
+      const parsedPlans: unknown = JSON.parse(savedPlans);
+      if (isDayPassPlans(parsedPlans)) return parsedPlans;
+      throw new Error('Saved transit pass plans have an invalid format.');
+    } catch (error) {
+      logError('Failed to load transit pass plans', error, 'App.dayPassPlans');
+      return {};
+    }
+  });
+  const [budgetStorageError, setBudgetStorageError] = useState('');
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('halalpath-itinerary', JSON.stringify(itinerary));
+      setBudgetStorageError('');
+    } catch (error) {
+      logError('Failed to save itinerary', error, 'App.itinerary');
+      setBudgetStorageError('Your latest itinerary and budget changes could not be saved on this device.');
+    }
+  }, [itinerary]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('halalpath-budget-plan', JSON.stringify(budgetPlan));
+      setBudgetStorageError('');
+    } catch (error) {
+      logError('Failed to save budget plan', error, 'App.budgetPlan');
+      setBudgetStorageError('Your latest budget changes could not be saved on this device.');
+    }
+  }, [budgetPlan]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('halalpath-budget-expenses', JSON.stringify(expenses));
+      setBudgetStorageError('');
+    } catch (error) {
+      logError('Failed to save budget expenses', error, 'App.expenses');
+      setBudgetStorageError('Your latest budget changes could not be saved on this device.');
+    }
+  }, [expenses]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('halalpath-day-pass-plans', JSON.stringify(dayPassPlans));
+      setBudgetStorageError('');
+    } catch (error) {
+      logError('Failed to save transit pass plans', error, 'App.dayPassPlans');
+      setBudgetStorageError('Your latest budget changes could not be saved on this device.');
+    }
+  }, [dayPassPlans]);
 
   // Helper to add places from Explore
   const handleAddPlaceToItinerary = (place: Place) => {
@@ -117,6 +265,13 @@ export default function App() {
       <BudgetAnalysis
         onBack={() => setSubScreen(null)}
         onOpenAlternatives={() => setSubScreen('alternatives')}
+        itinerary={itinerary}
+        expenses={expenses}
+        budgetPlan={budgetPlan}
+        onBudgetPlanChange={setBudgetPlan}
+        onAddExpense={(expense) => setExpenses((current) => [expense, ...current])}
+        onDeleteExpense={(expenseId) => setExpenses((current) => current.filter((expense) => expense.id !== expenseId))}
+        storageError={budgetStorageError}
       />
     );
   }
@@ -250,6 +405,8 @@ export default function App() {
             onNavigateToTab={setActiveTab}
             onOpenPrayerTimes={() => setSubScreen('prayer-times')}
             onOpenBudgetAnalysis={() => setSubScreen('budget-analysis')}
+            budgetTotal={Object.values(budgetPlan).reduce((sum, amount) => sum + amount, 0)}
+            budgetSpent={expenses.reduce((sum, expense) => sum + expense.amount, 0)}
           />
         )}
 
@@ -260,6 +417,8 @@ export default function App() {
         {activeTab === 'itinerary' && (
           <Itinerary
             itinerary={itinerary}
+            budgetTotal={Object.values(budgetPlan).reduce((sum, amount) => sum + amount, 0)}
+            budgetSpent={expenses.reduce((sum, expense) => sum + expense.amount, 0)}
             dayCount={itineraryDayCount}
             selectedDay={selectedItineraryDay}
             onSelectDay={setSelectedItineraryDay}
@@ -270,6 +429,13 @@ export default function App() {
             }}
             onAddActivity={(activity) => handleAddGeneratedActivities([activity])}
             onDeleteActivity={handleDeleteActivity}
+            dayPassPlans={dayPassPlans}
+            onUpdateDayPass={(day, plan) => setDayPassPlans((current) => ({ ...current, [day]: plan }))}
+            onUpdateTransport={(activityId, details) => {
+              setItinerary((current) => current.map((activity) =>
+                activity.id === activityId ? { ...activity, ...details } : activity
+              ));
+            }}
             onOpenBudgetAnalysis={() => setSubScreen('budget-analysis')}
             onOpenAlternatives={() => setSubScreen('alternatives')}
             onOpenAiConsultant={() => setShowAiConsultant(true)}
