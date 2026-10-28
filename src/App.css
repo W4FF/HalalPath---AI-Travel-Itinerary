@@ -30,7 +30,7 @@
 }
 
 .app-icon-button--notifications {
-  @apply -mr-2 relative;
+  @apply relative;
 }
 
 .app-icon-button--notifications-enabled {
@@ -51,6 +51,22 @@
 
 .notification-dot {
   @apply absolute top-2 right-2 w-2 h-2 bg-[#ba1a1a] rounded-full;
+}
+
+.auth-loading {
+  @apply min-h-screen flex flex-col items-center justify-center gap-3 bg-[#f3f7f4] px-5 text-sm font-semibold text-slate-600;
+}
+
+.auth-loading__icon {
+  @apply h-7 w-7 animate-spin text-emerald-700;
+}
+
+.auth-loading__error {
+  @apply max-w-sm text-center text-red-700;
+}
+
+.auth-loading__retry {
+  @apply rounded-xl bg-emerald-800 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-900;
 }
 
 .app-toast {

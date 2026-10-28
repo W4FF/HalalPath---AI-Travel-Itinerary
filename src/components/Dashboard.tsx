@@ -3,6 +3,7 @@ import './Dashboard.css';
 import { Clock, Wallet, Utensils, Phone, MapPin, Bell, Menu, Navigation, Check } from 'lucide-react';
 
 interface DashboardProps {
+  userName: string;
   onNavigateToTab: (tab: 'home' | 'explore' | 'itinerary') => void;
   onOpenPrayerTimes: () => void;
   onOpenBudgetAnalysis: () => void;
@@ -11,6 +12,7 @@ interface DashboardProps {
 }
 
 export default function Dashboard({
+  userName,
   onNavigateToTab,
   onOpenPrayerTimes,
   onOpenBudgetAnalysis,
@@ -52,7 +54,7 @@ export default function Dashboard({
           Assalamu Alaikum
         </span>
         <h2 className="dashboard__name">
-          Omar Abdullah
+          {userName}
         </h2>
         <p className="dashboard__location">
           Tokyo, Japan • Day 3 of 7 • Nov 14

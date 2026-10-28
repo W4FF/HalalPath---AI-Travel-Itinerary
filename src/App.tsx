@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import './App.css';
-import { Home, Compass, Calendar, Menu, Bell, Sparkles, X, Heart, Shield, HelpCircle, Check, Share2 } from 'lucide-react';
+import { Home, Compass, Calendar, Menu, Bell, Sparkles, X, Heart, Shield, HelpCircle, Check, Share2, LoaderCircle } from 'lucide-react';
 import { INITIAL_ITINERARY } from './data';
 import { Place, Activity, BudgetPlan, DayPassPlan, Expense } from './types';
+import { AuthUser } from './types/auth';
 import { logError, safeSync } from './utils/errorHandler';
+import { getCurrentUser, signOut } from './utils/authService';
 
 // Components
+import AuthScreen from './components/AuthScreen';
 import Dashboard from './components/Dashboard';
 import Explore from './components/Explore';
 import Itinerary from './components/Itinerary';
@@ -14,6 +17,7 @@ import BudgetAnalysis from './components/BudgetAnalysis';
 import Alternatives from './components/Alternatives';
 import ShareModal from './components/ShareModal';
 import AiChatAssistant from './components/AiChatAssistant';
+import ProfileMenu from './components/ProfileMenu';
 
 const DEFAULT_BUDGET_PLAN: BudgetPlan = {
   Food: 30000,
@@ -85,6 +89,10 @@ function sortActivitiesByTime(activities: Activity[]): Activity[] {
 }
 
 export default function App() {
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authStatus, setAuthStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [authError, setAuthError] = useState('');
+  const [storageReadyUserId, setStorageReadyUserId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'home' | 'explore' | 'itinerary'>('home');
   const [subScreen, setSubScreen] = useState<null | 'prayer-times' | 'budget-analysis' | 'alternatives'>(null);
   
@@ -97,96 +105,132 @@ export default function App() {
 
   // Dynamic state for itinerary
   const [itinerary, setItinerary] = useState<Activity[]>(() => {
-    try {
-      const savedItinerary = window.localStorage.getItem('halalpath-itinerary');
-      if (!savedItinerary) return INITIAL_ITINERARY;
-      const parsedItinerary: unknown = JSON.parse(savedItinerary);
-      if (Array.isArray(parsedItinerary) && parsedItinerary.every(isActivity)) return parsedItinerary;
-      throw new Error('Saved itinerary has an invalid format.');
-    } catch (error) {
-      logError('Failed to load saved itinerary', error, 'App.itinerary');
-      return INITIAL_ITINERARY;
-    }
+    return INITIAL_ITINERARY;
   });
   const [itineraryDayCount, setItineraryDayCount] = useState(3);
   const [selectedItineraryDay, setSelectedItineraryDay] = useState(1);
   const [budgetPlan, setBudgetPlan] = useState<BudgetPlan>(() => {
-    try {
-      const savedPlan = window.localStorage.getItem('halalpath-budget-plan');
-      if (!savedPlan) return DEFAULT_BUDGET_PLAN;
-      const parsedPlan: unknown = JSON.parse(savedPlan);
-      if (isBudgetPlan(parsedPlan)) return parsedPlan;
-      throw new Error('Saved budget plan has an invalid format.');
-    } catch (error) {
-      logError('Failed to load saved budget plan', error, 'App.budgetPlan');
-      return DEFAULT_BUDGET_PLAN;
-    }
+    return DEFAULT_BUDGET_PLAN;
   });
   const [expenses, setExpenses] = useState<Expense[]>(() => {
-    try {
-      const savedExpenses = window.localStorage.getItem('halalpath-budget-expenses');
-      if (!savedExpenses) return [];
-      const parsedExpenses: unknown = JSON.parse(savedExpenses);
-      if (Array.isArray(parsedExpenses) && parsedExpenses.every(isExpense)) return parsedExpenses;
-      throw new Error('Saved expenses have an invalid format.');
-    } catch (error) {
-      logError('Failed to load saved expenses', error, 'App.expenses');
-      return [];
-    }
+    return [];
   });
   const [dayPassPlans, setDayPassPlans] = useState<Record<number, DayPassPlan>>(() => {
-    try {
-      const savedPlans = window.localStorage.getItem('halalpath-day-pass-plans');
-      if (!savedPlans) return {};
-      const parsedPlans: unknown = JSON.parse(savedPlans);
-      if (isDayPassPlans(parsedPlans)) return parsedPlans;
-      throw new Error('Saved transit pass plans have an invalid format.');
-    } catch (error) {
-      logError('Failed to load transit pass plans', error, 'App.dayPassPlans');
-      return {};
-    }
+    return {};
   });
   const [budgetStorageError, setBudgetStorageError] = useState('');
 
   useEffect(() => {
+    let active = true;
+    getCurrentUser()
+      .then((user) => {
+        if (!active) return;
+        setAuthUser(user);
+        setAuthStatus('ready');
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        logError('Failed to restore account session', error, 'App.authSession');
+        setAuthError(error instanceof Error ? error.message : 'Could not connect to the account service.');
+        setAuthStatus('error');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authUser) {
+      setStorageReadyUserId(null);
+      return;
+    }
+
+    const readUserData = <T,>(
+      key: string,
+      validate: (value: unknown) => value is T,
+      fallback: T,
+    ): T => {
+      try {
+        const saved = window.localStorage.getItem(`halalpath:${authUser.id}:${key}`);
+        if (!saved) return fallback;
+        const parsed: unknown = JSON.parse(saved);
+        if (validate(parsed)) return parsed;
+        throw new Error(`Saved ${key} has an invalid format.`);
+      } catch (error) {
+        logError(`Failed to load saved ${key}`, error, `App.${key}`);
+        return fallback;
+      }
+    };
+
+    setItinerary(readUserData('itinerary', (value): value is Activity[] => Array.isArray(value) && value.every(isActivity), INITIAL_ITINERARY));
+    setBudgetPlan(readUserData('budget-plan', isBudgetPlan, DEFAULT_BUDGET_PLAN));
+    setExpenses(readUserData('budget-expenses', (value): value is Expense[] => Array.isArray(value) && value.every(isExpense), []));
+    setDayPassPlans(readUserData('day-pass-plans', isDayPassPlans, {}));
+    setStorageReadyUserId(authUser.id);
+  }, [authUser]);
+
+  useEffect(() => {
+    if (!authUser || storageReadyUserId !== authUser.id) return;
     try {
-      window.localStorage.setItem('halalpath-itinerary', JSON.stringify(itinerary));
+      window.localStorage.setItem(`halalpath:${authUser.id}:itinerary`, JSON.stringify(itinerary));
       setBudgetStorageError('');
     } catch (error) {
       logError('Failed to save itinerary', error, 'App.itinerary');
       setBudgetStorageError('Your latest itinerary and budget changes could not be saved on this device.');
     }
-  }, [itinerary]);
+  }, [authUser, itinerary, storageReadyUserId]);
 
   useEffect(() => {
+    if (!authUser || storageReadyUserId !== authUser.id) return;
     try {
-      window.localStorage.setItem('halalpath-budget-plan', JSON.stringify(budgetPlan));
+      window.localStorage.setItem(`halalpath:${authUser.id}:budget-plan`, JSON.stringify(budgetPlan));
       setBudgetStorageError('');
     } catch (error) {
       logError('Failed to save budget plan', error, 'App.budgetPlan');
       setBudgetStorageError('Your latest budget changes could not be saved on this device.');
     }
-  }, [budgetPlan]);
+  }, [authUser, budgetPlan, storageReadyUserId]);
 
   useEffect(() => {
+    if (!authUser || storageReadyUserId !== authUser.id) return;
     try {
-      window.localStorage.setItem('halalpath-budget-expenses', JSON.stringify(expenses));
+      window.localStorage.setItem(`halalpath:${authUser.id}:budget-expenses`, JSON.stringify(expenses));
       setBudgetStorageError('');
     } catch (error) {
       logError('Failed to save budget expenses', error, 'App.expenses');
       setBudgetStorageError('Your latest budget changes could not be saved on this device.');
     }
-  }, [expenses]);
+  }, [authUser, expenses, storageReadyUserId]);
 
   useEffect(() => {
+    if (!authUser || storageReadyUserId !== authUser.id) return;
     try {
-      window.localStorage.setItem('halalpath-day-pass-plans', JSON.stringify(dayPassPlans));
+      window.localStorage.setItem(`halalpath:${authUser.id}:day-pass-plans`, JSON.stringify(dayPassPlans));
       setBudgetStorageError('');
     } catch (error) {
       logError('Failed to save transit pass plans', error, 'App.dayPassPlans');
       setBudgetStorageError('Your latest budget changes could not be saved on this device.');
     }
-  }, [dayPassPlans]);
+  }, [authUser, dayPassPlans, storageReadyUserId]);
+
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+      setStorageReadyUserId(null);
+      setAuthUser(null);
+      setAuthStatus('ready');
+      setActiveTab('home');
+      setSubScreen(null);
+      setItinerary(INITIAL_ITINERARY);
+      setBudgetPlan(DEFAULT_BUDGET_PLAN);
+      setExpenses([]);
+      setDayPassPlans({});
+    } catch (error) {
+      logError('Failed to sign out', error, 'App.handleSignOut');
+      triggerNotification(error instanceof Error ? error.message : 'Could not sign out. Please try again.');
+    }
+  };
 
   // Helper to add places from Explore
   const handleAddPlaceToItinerary = (place: Place) => {
@@ -254,6 +298,30 @@ export default function App() {
       'App.triggerNotification'
     );
   };
+
+  if (authStatus === 'loading') {
+    return (
+      <main className="auth-loading" aria-live="polite">
+        <LoaderCircle className="auth-loading__icon" />
+        <p>Loading your account…</p>
+      </main>
+    );
+  }
+
+  if (authStatus === 'error') {
+    return (
+      <main className="auth-loading">
+        <p className="auth-loading__error" role="alert">{authError}</p>
+        <button type="button" className="auth-loading__retry" onClick={() => window.location.reload()}>
+          Try again
+        </button>
+      </main>
+    );
+  }
+
+  if (!authUser) {
+    return <AuthScreen onAuthenticated={setAuthUser} />;
+  }
 
   // Render subscreen overlays if active
   if (subScreen === 'prayer-times') {
@@ -333,6 +401,7 @@ export default function App() {
               <span className="notification-dot"></span>
             )}
           </button>
+          <ProfileMenu user={authUser} onSignOut={() => { void handleSignOut(); }} />
         </div>
       </header>
 
@@ -402,6 +471,7 @@ export default function App() {
       <main className="app-main">
         {activeTab === 'home' && (
           <Dashboard
+            userName={authUser.username}
             onNavigateToTab={setActiveTab}
             onOpenPrayerTimes={() => setSubScreen('prayer-times')}
             onOpenBudgetAnalysis={() => setSubScreen('budget-analysis')}

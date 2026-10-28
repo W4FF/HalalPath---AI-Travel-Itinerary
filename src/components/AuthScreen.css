@@ -1,0 +1,119 @@
+@reference "../index.css";
+
+.auth-page {
+  @apply min-h-screen flex items-center justify-center px-5 py-10 bg-[#f3f7f4] text-[#1d3028];
+  background-image: radial-gradient(circle at 15% 15%, rgb(0 105 72 / 10%), transparent 32%), radial-gradient(circle at 85% 85%, rgb(223 184 91 / 14%), transparent 30%);
+}
+
+.auth-card {
+  @apply w-full max-w-md bg-white rounded-[2rem] shadow-xl shadow-emerald-950/10 border border-emerald-950/5 px-7 py-8 sm:px-10 sm:py-10;
+}
+
+.auth-brand {
+  @apply flex items-center gap-2 text-lg font-extrabold text-[#006948] tracking-tight;
+}
+
+.auth-brand__mark {
+  @apply grid place-items-center w-9 h-9 rounded-xl bg-emerald-50;
+}
+
+.auth-brand__mark svg {
+  @apply w-5 h-5;
+}
+
+.auth-welcome {
+  @apply pt-6;
+}
+
+.auth-welcome__art {
+  @apply relative mx-auto mb-7 grid place-items-center w-36 h-36 rounded-full bg-linear-to-br from-emerald-50 to-amber-50 text-emerald-700;
+}
+
+.auth-welcome__art > span:first-child {
+  @apply grid place-items-center w-20 h-20 rounded-[1.7rem] bg-white shadow-lg shadow-emerald-900/10;
+}
+
+.auth-welcome__art svg {
+  @apply w-9 h-9;
+}
+
+.auth-welcome__orbit {
+  @apply absolute -right-1 top-5 w-4 h-4 rounded-full bg-amber-400 ring-4 ring-white;
+}
+
+.auth-eyebrow {
+  @apply mb-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-emerald-700;
+}
+
+.auth-form-wrap .auth-eyebrow {
+  @apply mt-7;
+}
+
+.auth-card h1 {
+  @apply text-3xl leading-tight font-black tracking-tight text-slate-900;
+}
+
+.auth-description {
+  @apply mt-3 text-sm leading-relaxed text-slate-500;
+}
+
+.auth-welcome__actions {
+  @apply mt-7 flex flex-col gap-3;
+}
+
+.auth-primary-button,
+.auth-secondary-button {
+  @apply w-full min-h-12 px-4 rounded-xl text-sm font-bold transition-all disabled:cursor-wait disabled:opacity-60;
+}
+
+.auth-primary-button {
+  @apply bg-[#006948] text-white shadow-md shadow-emerald-900/15 hover:bg-[#00563d] active:scale-[0.99];
+}
+
+.auth-secondary-button {
+  @apply border border-slate-200 bg-white text-slate-700 hover:bg-slate-50;
+}
+
+.auth-privacy-note {
+  @apply mt-6 flex items-center justify-center gap-2 text-[11px] font-medium text-slate-400;
+}
+
+.auth-privacy-note svg {
+  @apply w-4 h-4 text-emerald-600;
+}
+
+.auth-back-button {
+  @apply inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-emerald-700;
+}
+
+.auth-back-button svg {
+  @apply w-4 h-4;
+}
+
+.auth-form {
+  @apply mt-7 flex flex-col gap-4;
+}
+
+.auth-form label {
+  @apply flex flex-col gap-1.5 text-xs font-bold text-slate-700;
+}
+
+.auth-form input {
+  @apply min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-800 outline-none transition focus:border-emerald-600 focus:ring-4 focus:ring-emerald-600/10 placeholder:text-slate-400;
+}
+
+.auth-error {
+  @apply rounded-lg bg-red-50 px-3 py-2.5 text-xs font-semibold leading-relaxed text-red-700;
+}
+
+.auth-mode-switch {
+  @apply mt-6 text-center text-xs text-slate-500;
+}
+
+.auth-mode-switch button {
+  @apply font-bold text-emerald-700 hover:underline;
+}
+
+.auth-terms-note {
+  @apply mt-4 text-center text-[10px] leading-relaxed text-slate-400;
+}

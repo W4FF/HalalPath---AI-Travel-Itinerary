@@ -4,6 +4,7 @@ import { GoogleGenAI, Type } from '@google/genai';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createViteServer } from 'vite';
+import { registerAuthRoutes } from './auth.js';
 
 dotenv.config({ path: ['.env.local', '.env'] });
 
@@ -17,6 +18,7 @@ const allowedCategories = ['Sightseeing', 'Halal Food', 'Dining', 'Prayer', 'Tra
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '16kb' }));
+registerAuthRoutes(app, rootDirectory);
 
 app.use('/api/ai', (request, response, next) => {
   const now = Date.now();
@@ -195,7 +197,7 @@ app.use('/api/foursquare', async (request, response) => {
     const query = new URLSearchParams(request.query);
     const upstream = await fetch(`https://places-api.foursquare.com${request.path}?${query}`, {
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: 'Bearer ' + apiKey,
         Accept: 'application/json',
         'X-Places-Api-Version': '2025-06-17',
       },
@@ -203,6 +205,7 @@ app.use('/api/foursquare', async (request, response) => {
     response.status(upstream.status);
     response.type(upstream.headers.get('content-type') || 'application/json');
     response.send(await upstream.text());
+
   } catch (error) {
     console.error('Foursquare place search failed:', error);
     response.status(502).json({ error: 'Place search is temporarily unavailable.' });

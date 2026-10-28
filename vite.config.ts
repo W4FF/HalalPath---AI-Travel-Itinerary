@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
     changeOrigin: true,
     rewrite: (requestPath: string) => requestPath.replace(/^\/api\/foursquare/, ''),
     headers: {
-      ...(foursquareApiKey ? { Authorization: `Bearer ${foursquareApiKey}` } : {}),
+      ...(foursquareApiKey ? { Authorization: 'Bearer ' + foursquareApiKey } : {}),
       Accept: 'application/json',
       'X-Places-Api-Version': '2025-06-17',
     },
