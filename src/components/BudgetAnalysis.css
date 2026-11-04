@@ -22,6 +22,7 @@
 .budget-analysis__progress-track { @apply w-full bg-emerald-950 h-3 rounded-full overflow-hidden shadow-inner; }
 .budget-analysis__progress-value { @apply bg-amber-400 h-full rounded-full transition-all duration-500; }
 .budget-analysis__averages { @apply mt-4 flex flex-wrap gap-x-5 gap-y-2 relative z-10 text-[10px] font-bold text-emerald-100 uppercase tracking-wider; }
+.budget-analysis__itinerary-total { @apply mt-3 border-t border-emerald-700 pt-3 text-xs font-bold text-white; }
 .budget-analysis__average-item { @apply flex items-center gap-1.5; }
 .budget-analysis__average-dot { @apply w-2 h-2 rounded-full bg-amber-400; }
 .budget-analysis__remaining-dot { @apply w-2 h-2 rounded-full bg-emerald-800 border border-emerald-700; }

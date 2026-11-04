@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import './App.css';
 import { Home, Compass, Calendar, Menu, Bell, Sparkles, X, Heart, Shield, HelpCircle, Check, Share2, LoaderCircle } from 'lucide-react';
 import { INITIAL_ITINERARY } from './data';
@@ -6,6 +6,8 @@ import { Place, Activity, BudgetPlan, DayPassPlan, Expense } from './types';
 import { AuthUser } from './types/auth';
 import { logError, safeSync } from './utils/errorHandler';
 import { getCurrentUser, signOut } from './utils/authService';
+import { getTodayDateString, isDateString } from './utils/itineraryDate';
+import { addDaysToDate } from './utils/itineraryDate';
 
 // Components
 import AuthScreen from './components/AuthScreen';
@@ -60,11 +62,14 @@ function isActivity(value: unknown): value is Activity {
     && Number.isFinite(activity.costAmount)
     && activity.costAmount >= 0
     && (activity.locationName === undefined || typeof activity.locationName === 'string')
+    && (activity.latitude === undefined || (typeof activity.latitude === 'number' && Number.isFinite(activity.latitude) && activity.latitude >= -90 && activity.latitude <= 90))
+    && (activity.longitude === undefined || (typeof activity.longitude === 'number' && Number.isFinite(activity.longitude) && activity.longitude >= -180 && activity.longitude <= 180))
     && (activity.dayNumber === undefined || (Number.isInteger(activity.dayNumber) && Number(activity.dayNumber) >= 1))
     && (activity.transportDistanceKm === undefined || (typeof activity.transportDistanceKm === 'number' && Number.isFinite(activity.transportDistanceKm) && activity.transportDistanceKm >= 0))
     && (activity.transportFare === undefined || (typeof activity.transportFare === 'number' && Number.isFinite(activity.transportFare) && activity.transportFare >= 0))
+    && (activity.transportDurationMinutes === undefined || (typeof activity.transportDurationMinutes === 'number' && Number.isFinite(activity.transportDurationMinutes) && activity.transportDurationMinutes >= 0))
     && (activity.transportMode === undefined || typeof activity.transportMode === 'string')
-    && (activity.transportEstimateSource === undefined || ['demo', 'manual'].includes(String(activity.transportEstimateSource)));
+    && (activity.transportEstimateSource === undefined || ['demo', 'manual', 'otp'].includes(String(activity.transportEstimateSource)));
 }
 
 function isDayPassPlans(value: unknown): value is Record<number, DayPassPlan> {
@@ -76,6 +81,8 @@ function isDayPassPlans(value: unknown): value is Record<number, DayPassPlan> {
     && typeof plan.price === 'string'
     && typeof plan.area === 'string'
     && (plan.startLocation === undefined || typeof plan.startLocation === 'string')
+    && (plan.startLatitude === undefined || (typeof plan.startLatitude === 'number' && Number.isFinite(plan.startLatitude) && plan.startLatitude >= -90 && plan.startLatitude <= 90))
+    && (plan.startLongitude === undefined || (typeof plan.startLongitude === 'number' && Number.isFinite(plan.startLongitude) && plan.startLongitude >= -180 && plan.startLongitude <= 180))
   );
 }
 
@@ -107,8 +114,11 @@ export default function App() {
   const [itinerary, setItinerary] = useState<Activity[]>(() => {
     return INITIAL_ITINERARY;
   });
+  const [pendingItineraryPlace, setPendingItineraryPlace] = useState<Place | null>(null);
   const [itineraryDayCount, setItineraryDayCount] = useState(3);
   const [selectedItineraryDay, setSelectedItineraryDay] = useState(1);
+  const [tripStartDate, setTripStartDate] = useState(getTodayDateString);
+  const clearPendingItineraryPlace = useCallback(() => setPendingItineraryPlace(null), []);
   const [budgetPlan, setBudgetPlan] = useState<BudgetPlan>(() => {
     return DEFAULT_BUDGET_PLAN;
   });
@@ -167,6 +177,7 @@ export default function App() {
     setBudgetPlan(readUserData('budget-plan', isBudgetPlan, DEFAULT_BUDGET_PLAN));
     setExpenses(readUserData('budget-expenses', (value): value is Expense[] => Array.isArray(value) && value.every(isExpense), []));
     setDayPassPlans(readUserData('day-pass-plans', isDayPassPlans, {}));
+    setTripStartDate(readUserData('trip-start-date', isDateString, getTodayDateString()));
     setStorageReadyUserId(authUser.id);
   }, [authUser]);
 
@@ -180,6 +191,16 @@ export default function App() {
       setBudgetStorageError('Your latest itinerary and budget changes could not be saved on this device.');
     }
   }, [authUser, itinerary, storageReadyUserId]);
+
+  useEffect(() => {
+    if (!authUser || storageReadyUserId !== authUser.id) return;
+    try {
+      window.localStorage.setItem(`halalpath:${authUser.id}:trip-start-date`, JSON.stringify(tripStartDate));
+    } catch (error) {
+      logError('Failed to save trip start date', error, 'App.tripStartDate');
+      setBudgetStorageError('Your trip date could not be saved on this device.');
+    }
+  }, [authUser, tripStartDate, storageReadyUserId]);
 
   useEffect(() => {
     if (!authUser || storageReadyUserId !== authUser.id) return;
@@ -223,6 +244,7 @@ export default function App() {
       setActiveTab('home');
       setSubScreen(null);
       setItinerary(INITIAL_ITINERARY);
+      setTripStartDate(getTodayDateString());
       setBudgetPlan(DEFAULT_BUDGET_PLAN);
       setExpenses([]);
       setDayPassPlans({});
@@ -232,32 +254,10 @@ export default function App() {
     }
   };
 
-  // Helper to add places from Explore
+  // Open the manual itinerary form with the Explore place prefilled.
   const handleAddPlaceToItinerary = (place: Place) => {
-    safeSync(
-      () => {
-        const isRestaurant = place.category === 'Restaurant';
-        const halalNote = place.halalStatus === 'mentioned'
-          ? 'Halal is mentioned in the listing; please confirm with the venue.'
-          : place.halalStatus === 'not-halal'
-            ? 'The listing says this restaurant is not halal.'
-            : 'Halal status is not listed; please confirm with the venue.';
-        const newActivity: Activity = {
-          id: 'act-' + Date.now(),
-          timeRange: '15:00 - 16:30',
-          title: place.name,
-          description: `Visit ${place.name} in ${place.locationName}.${isRestaurant ? ` ${halalNote}` : ''}`,
-          category: isRestaurant ? 'Dining' : place.category === 'Mosque' ? 'Prayer' : 'Sightseeing',
-          costLabel: place.estimatedCost.adult,
-          costAmount: parseInt(place.estimatedCost.adult.replace(/[^0-9]/g, '')) || 0,
-          dayNumber: selectedItineraryDay,
-        };
-        setItinerary((current) => sortActivitiesByTime([...current, newActivity]));
-        return null;
-      },
-      'Failed to add place to itinerary',
-      'App.handleAddPlaceToItinerary'
-    );
+    setPendingItineraryPlace(place);
+    setActiveTab('itinerary');
   };
 
   // Helper to add generated AI plan
@@ -266,12 +266,106 @@ export default function App() {
       () => {
         setItinerary((current) => sortActivitiesByTime([
           ...current,
-          ...activities.map((activity) => ({ ...activity, dayNumber: selectedItineraryDay })),
+          ...activities.map((activity) => ({ ...activity, dayNumber: activity.dayNumber ?? selectedItineraryDay })),
         ]));
+        setItineraryDayCount((current) => Math.max(
+          current,
+          ...activities.map((activity) => activity.dayNumber ?? selectedItineraryDay),
+        ));
+        if (activities.length > 0) {
+          setSelectedItineraryDay(activities[activities.length - 1].dayNumber ?? selectedItineraryDay);
+        }
         return null;
       },
       'Failed to add generated activities',
       'App.handleAddGeneratedActivities'
+    );
+  };
+
+  const handleUpdateActivity = (activityId: string, updates: Partial<Activity>) => {
+    safeSync(
+      () => {
+        setItinerary((current) => current.map((activity) =>
+          activity.id === activityId ? { ...activity, ...updates } : activity
+        ));
+        if (typeof updates.dayNumber === 'number') {
+          setItineraryDayCount((current) => Math.max(current, updates.dayNumber ?? current));
+          setSelectedItineraryDay(updates.dayNumber);
+        }
+        return null;
+      },
+      'Failed to update itinerary activity',
+      'App.handleUpdateActivity'
+    );
+  };
+
+  const handleImportItinerary = (
+    activities: Activity[],
+    startDate: string,
+    costHandling: 'planned' | 'spent',
+  ) => {
+    safeSync(
+      () => {
+        setItinerary(sortActivitiesByTime(activities));
+        setTripStartDate(startDate);
+        const highestDay = activities.reduce((maximum, activity) =>
+          Math.max(maximum, activity.dayNumber ?? 1), 1);
+        setItineraryDayCount(highestDay);
+        setSelectedItineraryDay(1);
+
+        const totals: BudgetPlan = {
+          Food: 0,
+          'Public transport': 0,
+          Shopping: 0,
+          'Entry ticket': 0,
+        };
+        activities.forEach((activity) => {
+          if (activity.category === 'Dining' || activity.category === 'Halal Food') {
+            totals.Food += activity.costAmount;
+          } else if (activity.category === 'Sightseeing' || activity.category === 'Prayer') {
+            totals['Entry ticket'] += activity.costAmount;
+          } else if (activity.category === 'Transit') {
+            totals['Public transport'] += activity.costAmount;
+          }
+          totals['Public transport'] += activity.transportFare ?? 0;
+        });
+
+        if (costHandling === 'planned') {
+          setBudgetPlan((current) => ({
+            Food: Math.max(current.Food, totals.Food),
+            'Public transport': Math.max(current['Public transport'], totals['Public transport']),
+            Shopping: current.Shopping,
+            'Entry ticket': Math.max(current['Entry ticket'], totals['Entry ticket']),
+          }));
+        } else {
+          const importedExpenses: Expense[] = activities.flatMap((activity, index) => {
+            if (activity.costAmount <= 0) return [];
+            const category: Expense['category'] | null =
+              activity.category === 'Dining' || activity.category === 'Halal Food'
+                ? 'Food'
+                : activity.category === 'Sightseeing' || activity.category === 'Prayer'
+                  ? 'Entry ticket'
+                  : activity.category === 'Transit'
+                    ? 'Public transport'
+                    : null;
+            if (!category) return [];
+            const dayDate = addDaysToDate(startDate, (activity.dayNumber ?? 1) - 1);
+            return [{
+              id: `import-expense-${Date.now()}-${index}`,
+              title: activity.title,
+              category,
+              amount: activity.costAmount,
+              time: `${dayDate} · imported itinerary`,
+            }];
+          });
+          setExpenses((current) => [...importedExpenses, ...current]);
+        }
+
+        setSubScreen('budget-analysis');
+        return null;
+      },
+      'Failed to import itinerary',
+      'App.handleImportItinerary'
     );
   };
 
@@ -487,6 +581,11 @@ export default function App() {
         {activeTab === 'itinerary' && (
           <Itinerary
             itinerary={itinerary}
+            pendingPlace={pendingItineraryPlace}
+            onPendingPlaceHandled={clearPendingItineraryPlace}
+            onImportFile={handleImportItinerary}
+            tripStartDate={tripStartDate}
+            onTripStartDateChange={setTripStartDate}
             budgetTotal={Object.values(budgetPlan).reduce((sum, amount) => sum + amount, 0)}
             budgetSpent={expenses.reduce((sum, expense) => sum + expense.amount, 0)}
             dayCount={itineraryDayCount}
@@ -499,6 +598,7 @@ export default function App() {
             }}
             onAddActivity={(activity) => handleAddGeneratedActivities([activity])}
             onDeleteActivity={handleDeleteActivity}
+            onUpdateActivity={handleUpdateActivity}
             dayPassPlans={dayPassPlans}
             onUpdateDayPass={(day, plan) => setDayPassPlans((current) => ({ ...current, [day]: plan }))}
             onUpdateTransport={(activityId, details) => {

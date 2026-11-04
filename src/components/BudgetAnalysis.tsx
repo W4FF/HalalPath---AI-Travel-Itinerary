@@ -119,7 +119,7 @@ export default function BudgetAnalysis({
     itinerary.forEach((activity) => {
       if (activity.category === 'Dining' || activity.category === 'Halal Food') {
         estimates.Food += activity.costAmount;
-      } else if (activity.category === 'Sightseeing') {
+      } else if (activity.category === 'Sightseeing' || activity.category === 'Prayer') {
         estimates['Entry ticket'] += activity.costAmount;
       }
       estimates['Public transport'] += activity.transportFare ?? 0;
@@ -129,6 +129,7 @@ export default function BudgetAnalysis({
     });
     return estimates;
   }, [itinerary]);
+  const itineraryEstimateTotal = CATEGORIES.reduce((sum, category) => sum + plannedEstimates[category], 0);
 
   const categorySpending = useMemo(() => {
     const totals: Record<BudgetCategory, number> = {
@@ -279,6 +280,9 @@ export default function BudgetAnalysis({
             </div>
             <div className="budget-analysis__average-item"><span className="budget-analysis__remaining-dot" />{expenses.length} expense{expenses.length === 1 ? '' : 's'}</div>
           </div>
+          <p className="budget-analysis__itinerary-total">
+            Planned itinerary estimate: ¥{itineraryEstimateTotal.toLocaleString()}
+          </p>
         </section>
 
         <section className="budget-analysis__section">
@@ -327,7 +331,7 @@ export default function BudgetAnalysis({
               );
             })}
           </div>
-          <p className="budget-analysis__helper">Place prices are estimates from your itinerary. Foursquare price lookup is not enabled yet.</p>
+          <p className="budget-analysis__helper">Itinerary totals include imported and AI planning estimates; these are not verified venue prices. Only logged expenses count as spent.</p>
           {categorySpending.Food > budgetPlan.Food && (
             <div className="budget-analysis__overspend">
               <p>Your food spending is over its planned limit.</p>

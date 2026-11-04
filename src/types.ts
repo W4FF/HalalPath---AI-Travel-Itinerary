@@ -4,6 +4,8 @@ export interface Place {
   category: 'Landmark' | 'Restaurant' | 'Mosque' | 'Entertainment' | 'District';
   tags: string[];
   locationName: string;
+  latitude?: number;
+  longitude?: number;
   city: string;
   imageUrl: string;
   description: string;
@@ -16,6 +18,13 @@ export interface Place {
   openingHours: string;
   lastEntry: string;
   priceLevel?: number;
+  budgetEstimateAmount?: number;
+  budgetEstimateRange?: {
+    minimum: number;
+    maximum: number;
+  };
+  budgetEstimateSource?: 'foursquare-price-level' | 'manual';
+  budgetEstimatePriceLevel?: number;
   halalStatus?: 'mentioned' | 'not-listed' | 'not-halal';
   source?: 'foursquare';
 }
@@ -29,11 +38,14 @@ export interface Activity {
   costLabel: string;
   costAmount: number;
   locationName?: string;
+  latitude?: number;
+  longitude?: number;
   dayNumber?: number;
   transportDistanceKm?: number;
   transportFare?: number;
+  transportDurationMinutes?: number;
   transportMode?: string;
-  transportEstimateSource?: 'demo' | 'manual';
+  transportEstimateSource?: 'demo' | 'manual' | 'otp';
 }
 
 export interface Expense {
@@ -54,6 +66,8 @@ export interface DayPassPlan {
   price: string;
   area: string;
   startLocation?: string;
+  startLatitude?: number;
+  startLongitude?: number;
 }
 
 export interface ChatMessage {

@@ -26,9 +26,11 @@
 .itinerary__assistant-button { @apply self-start bg-amber-400 text-emerald-950 px-4 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider hover:bg-amber-300 transition-colors flex items-center gap-1 shadow-sm; }
 .itinerary__arrow-icon { @apply w-3 h-3; }
 .itinerary__timeline { @apply flex flex-col gap-4; }
-.itinerary__timeline-heading { @apply flex justify-between items-center mb-1; }
+.itinerary__timeline-heading { @apply flex flex-wrap justify-between items-center gap-3 mb-1; }
 .itinerary__timeline-title { @apply font-bold text-lg text-slate-800; }
 .itinerary__date { @apply text-xs text-slate-400 font-bold uppercase tracking-wider; }
+.itinerary__trip-start { @apply flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500; }
+.itinerary__trip-start input { @apply w-32 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-semibold normal-case tracking-normal text-slate-700; }
 .itinerary__activity-list { @apply flex flex-col; }
 .itinerary__activity-row { @apply relative flex gap-4 pb-6; }
 .itinerary__transit-summary { @apply flex items-center gap-2 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-[10px] font-semibold text-slate-600; }
@@ -105,6 +107,13 @@
 .itinerary__detail-facts div { @apply flex flex-col gap-1 rounded-2xl bg-slate-50 p-4; }
 .itinerary__detail-facts span { @apply text-[10px] font-bold uppercase tracking-wider text-slate-400; }
 .itinerary__detail-facts strong { @apply text-sm text-slate-800; }
+.itinerary__detail-price-estimate { @apply rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4 flex flex-col gap-3; }
+.itinerary__detail-price-estimate h3 { @apply text-xs font-bold text-slate-800; }
+.itinerary__detail-price-estimate p { @apply text-[10px] leading-relaxed text-slate-500; }
+.itinerary__detail-price-estimate > button { @apply self-start rounded-xl bg-emerald-700 px-3 py-2 text-[10px] font-bold text-white hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60; }
+.itinerary__detail-price-result { @apply font-bold text-emerald-800; }
+.itinerary__detail-price-result span { @apply block mt-1 font-normal text-slate-600; }
+.itinerary__detail-price-apply { @apply self-start rounded-xl border border-emerald-200 bg-white px-3 py-2 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100; }
 .itinerary__detail-note { @apply border-t border-slate-100 pt-3 text-[10px] leading-relaxed text-slate-400; }
 .itinerary__detail-transit, .itinerary__detail-day-pass { @apply rounded-2xl border border-slate-200 bg-slate-50 p-4 flex flex-col gap-3; }
 .itinerary__detail-transit-heading { @apply flex flex-wrap justify-between items-center gap-3; }
@@ -116,6 +125,11 @@
 .itinerary__detail-transit-facts { @apply flex flex-wrap gap-3 text-[10px] text-slate-500; }
 .itinerary__detail-transit-facts strong { @apply text-slate-800; }
 .itinerary__detail-directions { @apply inline-flex items-center gap-1 self-start rounded-xl border border-emerald-200 bg-white px-3 py-2 text-[10px] font-bold text-emerald-800; }
+.itinerary__otp-route-list { @apply flex flex-col gap-2; }
+.itinerary__otp-route-option { @apply flex w-full flex-col items-start gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-[10px] text-slate-600; }
+.itinerary__otp-route-option strong { @apply text-xs text-slate-800; }
+.itinerary__otp-route-option--selected { @apply border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600; }
+.itinerary__detail-transit > button, .itinerary__otp-route-list > button { @apply self-start rounded-xl bg-emerald-700 px-3 py-2 text-[10px] font-bold text-white hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60; }
 .itinerary__place-search-status { @apply text-[11px] text-slate-500; }
 .itinerary__place-search-error { @apply text-[11px] font-semibold text-red-600; }
 .itinerary__place-results { @apply max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white; }

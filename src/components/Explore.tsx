@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import './Explore.css';
-import { Search, SlidersHorizontal, MapPin, Navigation, ArrowLeft, Info, Heart, Calendar, Clock, DollarSign, Check } from 'lucide-react';
+import { Search, SlidersHorizontal, MapPin, Navigation, ArrowLeft, Info, Heart, Calendar, Clock, DollarSign } from 'lucide-react';
 import { Place } from '../types';
 import { api, FoursquarePlace } from '../utils/apiService';
+import { logError } from '../utils/errorHandler';
 
 interface ExploreProps {
   onAddPlaceToItinerary: (place: Place) => void;
@@ -15,6 +16,35 @@ const categoryQueries = {
   Mosque: 'mosques',
   Entertainment: 'entertainment',
 } as const;
+
+interface PriceRange {
+  minimum: string;
+  maximum: string;
+  source?: 'foursquare-price-level' | 'manual';
+  priceLevel?: number;
+}
+
+const priceLevelEstimates: Record<number, { label: string; minimum: number; maximum: number }> = {
+  1: { label: 'Cheap', minimum: 500, maximum: 1500 },
+  2: { label: 'Moderate', minimum: 1500, maximum: 3000 },
+  3: { label: 'Expensive', minimum: 3000, maximum: 8000 },
+  4: { label: 'Very expensive', minimum: 8000, maximum: 20000 },
+};
+
+function isPriceRangeRecord(value: unknown): value is Record<string, PriceRange> {
+  return typeof value === 'object'
+    && value !== null
+    && Object.values(value).every((range) =>
+      typeof range === 'object'
+      && range !== null
+      && typeof range.minimum === 'string'
+      && typeof range.maximum === 'string'
+      && (range.minimum === '' || (Number.isFinite(Number(range.minimum)) && Number(range.minimum) >= 0))
+      && (range.maximum === '' || (Number.isFinite(Number(range.maximum)) && Number(range.maximum) >= 0))
+      && (range.source === undefined || range.source === 'foursquare-price-level' || range.source === 'manual')
+      && (range.priceLevel === undefined || (Number.isInteger(range.priceLevel) && range.priceLevel >= 1 && range.priceLevel <= 4)),
+    );
+}
 
 function mapFoursquarePlace(place: FoursquarePlace): Place {
   const categoryNames = place.categories?.map((category) => category.name) ?? [];
@@ -45,6 +75,8 @@ function mapFoursquarePlace(place: FoursquarePlace): Place {
     category,
     tags: categoryNames,
     locationName,
+    latitude: place.geocodes?.main?.latitude,
+    longitude: place.geocodes?.main?.longitude,
     city: place.location?.locality ?? place.location?.region ?? place.location?.country ?? 'Japan',
     imageUrl: '',
     description,
@@ -54,7 +86,7 @@ function mapFoursquarePlace(place: FoursquarePlace): Place {
       student: 'Not listed',
       child: 'Not listed',
     },
-    openingHours: 'Not requested in this search',
+    openingHours: 'Not available in this listing',
     lastEntry: 'Not listed',
     halalStatus,
     source: 'foursquare',
@@ -78,11 +110,125 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
   const [searchLocation, setSearchLocation] = useState('Japan');
   const [selectedCategory, setSelectedCategory] = useState<'All' | 'Landmark' | 'Restaurant' | 'Mosque' | 'Entertainment'>('All');
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
-  const [showAddSuccess, setShowAddSuccess] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [apiPlaces, setApiPlaces] = useState<Place[]>([]);
   const [isLoadingPlaces, setIsLoadingPlaces] = useState(false);
   const [placesError, setPlacesError] = useState<string | null>(null);
+  const [priceRangeStorageError, setPriceRangeStorageError] = useState('');
+  const [foursquarePriceLevel, setFoursquarePriceLevel] = useState<number | null>(null);
+  const [priceLevelLoading, setPriceLevelLoading] = useState(false);
+  const [priceLevelUnavailable, setPriceLevelUnavailable] = useState(false);
+  const [priceLevelChecked, setPriceLevelChecked] = useState(false);
+  const priceLevelAbortController = useRef<AbortController | null>(null);
+  const [priceRanges, setPriceRanges] = useState<Record<string, PriceRange>>(() => {
+    try {
+      const savedRanges = window.localStorage.getItem('halalpath-place-price-estimates');
+      if (!savedRanges) return {};
+      const parsedRanges: unknown = JSON.parse(savedRanges);
+      if (isPriceRangeRecord(parsedRanges)) return parsedRanges;
+      throw new Error('Saved place price estimates have an invalid format.');
+    } catch (error) {
+      logError('Failed to load saved place price estimates', error, 'Explore.priceRanges');
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('halalpath-place-price-estimates', JSON.stringify(priceRanges));
+      setPriceRangeStorageError('');
+    } catch (error) {
+      logError('Failed to save place price estimates', error, 'Explore.priceRanges');
+      setPriceRangeStorageError('This estimate could not be saved on this device.');
+    }
+  }, [priceRanges]);
+
+  const savedPriceRange = selectedPlace
+    ? priceRanges[selectedPlace.id] ?? { minimum: '', maximum: '' }
+    : { minimum: '', maximum: '' };
+  const selectedPriceRange = savedPriceRange;
+  const selectedPriceTier = selectedPriceRange.source === 'foursquare-price-level'
+    ? selectedPriceRange.priceLevel ?? null
+    : null;
+  const numericMinimum = Number(selectedPriceRange.minimum);
+  const numericMaximum = Number(selectedPriceRange.maximum);
+  const hasValidPriceRange = selectedPriceRange.minimum !== ''
+    && selectedPriceRange.maximum !== ''
+    && Number.isFinite(numericMinimum)
+    && Number.isFinite(numericMaximum)
+    && numericMinimum >= 0
+    && numericMaximum >= numericMinimum;
+  const averageMealOrEntryPrice = hasValidPriceRange
+    ? Math.round((numericMinimum + numericMaximum) / 2)
+    : undefined;
+  const currentPlaceMapQuery = selectedPlace
+    ? encodeURIComponent(`${selectedPlace.name}, ${selectedPlace.locationName}`)
+    : '';
+  const currentPlaceMapUrl = `https://www.google.com/maps/search/?api=1&query=${currentPlaceMapQuery}`;
+  const currentPlaceMapEmbedUrl = `https://maps.google.com/maps?q=${currentPlaceMapQuery}&output=embed`;
+  const currentPlaceMenuSearchUrl = selectedPlace
+    ? `https://www.google.com/search?q=${encodeURIComponent(`${selectedPlace.name} ${selectedPlace.city} official ${selectedPlace.category === 'Restaurant' ? 'menu' : 'admission price'}`)}`
+    : '';
+  const canEstimateMealOrAdmission = selectedPlace?.category === 'Restaurant'
+    || selectedPlace?.category === 'Landmark'
+    || selectedPlace?.category === 'Entertainment';
+
+  const updateSelectedPriceRange = (updates: Partial<PriceRange>) => {
+    if (!selectedPlace) return;
+    setPriceRanges((current) => ({
+      ...current,
+      [selectedPlace.id]: { ...selectedPriceRange, ...updates, source: 'manual', priceLevel: undefined },
+    }));
+  };
+
+  const applyPriceLevelEstimate = (priceLevel: number) => {
+    if (!selectedPlace) return;
+    const estimate = priceLevelEstimates[priceLevel];
+    if (!estimate) return;
+    setPriceRanges((current) => ({
+      ...current,
+      [selectedPlace.id]: {
+        minimum: String(estimate.minimum),
+        maximum: String(estimate.maximum),
+        source: 'foursquare-price-level',
+        priceLevel,
+      },
+    }));
+  };
+
+  useEffect(() => {
+    setFoursquarePriceLevel(null);
+    setPriceLevelUnavailable(false);
+    setPriceLevelLoading(false);
+    setPriceLevelChecked(false);
+    return () => {
+      priceLevelAbortController.current?.abort();
+    };
+  }, [selectedPlace?.id]);
+
+  const checkFoursquarePriceLevel = async () => {
+    if (!selectedPlace || selectedPlace.category !== 'Restaurant' || selectedPlace.source !== 'foursquare') return;
+    priceLevelAbortController.current?.abort();
+    const controller = new AbortController();
+    priceLevelAbortController.current = controller;
+    setPriceLevelLoading(true);
+    setPriceLevelUnavailable(false);
+    try {
+      const priceLevel = await api.fetchPlacePriceLevel(selectedPlace.id, controller.signal);
+      if (!controller.signal.aborted) {
+        setFoursquarePriceLevel(priceLevel);
+        setPriceLevelChecked(true);
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        logError('Foursquare price tier is unavailable', error, 'Explore.priceLevel');
+        setPriceLevelUnavailable(true);
+        setPriceLevelChecked(true);
+      }
+    } finally {
+      if (!controller.signal.aborted) setPriceLevelLoading(false);
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -145,12 +291,27 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
   });
 
   const handleAddAction = (place: Place) => {
-    onAddPlaceToItinerary(place);
-    setShowAddSuccess(true);
-    setTimeout(() => {
-      setShowAddSuccess(false);
-      setSelectedPlace(null);
-    }, 1500);
+    const priceRange = selectedPlace?.id === place.id
+      ? selectedPriceRange
+      : priceRanges[place.id] ?? { minimum: '', maximum: '' };
+    const minimum = Number(priceRange.minimum);
+    const maximum = Number(priceRange.maximum);
+    const hasRange = priceRange.minimum !== ''
+      && priceRange.maximum !== ''
+      && Number.isFinite(minimum)
+      && Number.isFinite(maximum)
+      && minimum >= 0
+      && maximum >= minimum;
+    onAddPlaceToItinerary(hasRange
+      ? {
+          ...place,
+          budgetEstimateAmount: Math.round((minimum + maximum) / 2),
+          budgetEstimateRange: { minimum, maximum },
+          budgetEstimateSource: priceRange.source === 'foursquare-price-level' ? 'foursquare-price-level' : 'manual',
+          budgetEstimatePriceLevel: priceRange.priceLevel,
+        }
+      : place);
+    setSelectedPlace(null);
   };
 
   return (
@@ -243,15 +404,109 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
                 <div className="explore__cost-list">
                   {selectedPlace.source === 'foursquare' ? (
                     <>
-                      <div className="explore__cost-row explore__cost-row--last">
-                        <span>Price level</span>
-                        <span className="explore__cost-label">
-                          {selectedPlace.priceLevel
-                            ? `${'$'.repeat(selectedPlace.priceLevel)} (${selectedPlace.priceLevel}/4)`
-                            : 'Not requested'}
-                        </span>
-                      </div>
-                      <p>Price and opening hours are not requested in the free-tier search.</p>
+                      {canEstimateMealOrAdmission ? (
+                        <>
+                          {priceRangeStorageError && (
+                            <p className="explore__estimate-storage-error" role="alert">{priceRangeStorageError}</p>
+                          )}
+                          <p className="explore__estimate-disclaimer">
+                            {selectedPlace.category === 'Restaurant'
+                              ? 'Foursquare star ratings do not indicate food prices. If a venue price tier is available, choose it to fill an editable Japan planning range; this is not a menu price.'
+                              : 'Admission prices aren’t provided by this listing. Add an editable adult price range for planning.'}
+                          </p>
+                          {selectedPlace.category === 'Restaurant' && (
+                            <div className="explore__price-tier">
+                              <p className="explore__price-tier-heading">Foursquare price tier</p>
+                              {priceLevelLoading && (
+                                <p className="explore__price-tier-status" role="status">
+                                  Checking Foursquare…
+                                </p>
+                              )}
+                              {priceLevelUnavailable && (
+                                <p className="explore__price-tier-status" role="status">
+                                  Foursquare couldn’t return a price tier. This field may require Premium access and available API credits. You can enter a range manually.
+                                </p>
+                              )}
+                              {(!priceLevelChecked || priceLevelUnavailable) && !priceLevelLoading && (
+                                <button
+                                  type="button"
+                                  className="explore__price-tier-check"
+                                  onClick={checkFoursquarePriceLevel}
+                                >
+                                  {priceLevelUnavailable ? 'Try again' : 'Check Foursquare price tier'}
+                                </button>
+                              )}
+                              {priceLevelChecked && !priceLevelUnavailable && foursquarePriceLevel === null && (
+                                <p className="explore__price-tier-status">
+                                  No Foursquare price tier is listed for this restaurant.
+                                </p>
+                              )}
+                              {foursquarePriceLevel !== null && (
+                                <div className="explore__price-tier-option">
+                                  <span>
+                                    {priceLevelEstimates[foursquarePriceLevel].label} ({foursquarePriceLevel}/4)
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-pressed={selectedPriceTier === foursquarePriceLevel}
+                                    onClick={() => applyPriceLevelEstimate(foursquarePriceLevel)}
+                                  >
+                                    {selectedPriceTier === foursquarePriceLevel
+                                      ? 'Applied'
+                                      : `Use ¥${priceLevelEstimates[foursquarePriceLevel].minimum.toLocaleString()}–¥${priceLevelEstimates[foursquarePriceLevel].maximum.toLocaleString()}`}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          <div className="explore__estimate-fields">
+                            <label>
+                              {selectedPlace.category === 'Restaurant' ? 'Low meal (¥ / person)' : 'Low entry (¥)'}
+                              <input
+                                type="number"
+                                min="0"
+                                step="50"
+                                value={selectedPriceRange.minimum}
+                                onChange={(event) => updateSelectedPriceRange({ minimum: event.target.value })}
+                                placeholder="e.g. 800"
+                              />
+                            </label>
+                            <label>
+                              {selectedPlace.category === 'Restaurant' ? 'High meal (¥ / person)' : 'High entry (¥)'}
+                              <input
+                                type="number"
+                                min={selectedPriceRange.minimum || '0'}
+                                step="50"
+                                value={selectedPriceRange.maximum}
+                                onChange={(event) => updateSelectedPriceRange({ maximum: event.target.value })}
+                                placeholder="e.g. 1,500"
+                              />
+                            </label>
+                          </div>
+                          {hasValidPriceRange ? (
+                            <p className="explore__estimate-average">
+                              Price range: <strong>¥{numericMinimum.toLocaleString()}–¥{numericMaximum.toLocaleString()}</strong>
+                              {selectedPlace.category === 'Restaurant' ? ' per person' : ''}
+                              <span>
+                                {selectedPriceTier !== null && selectedPriceRange.source === 'foursquare-price-level'
+                                  ? `Foursquare ${priceLevelEstimates[selectedPriceTier].label.toLowerCase()} tier (${selectedPriceTier}/4) · illustrative Japan planning range; itinerary uses midpoint ¥${averageMealOrEntryPrice?.toLocaleString()}`
+                                  : `Traveler-entered estimate · itinerary uses midpoint ¥${averageMealOrEntryPrice?.toLocaleString()}`}
+                              </span>
+                            </p>
+                          ) : (
+                            <p className="explore__estimate-validation" role="status">
+                              Enter both amounts, with the high estimate at least as large as the low estimate.
+                            </p>
+                          )}
+                          <a className="explore__source-link" href={currentPlaceMenuSearchUrl} target="_blank" rel="noreferrer">
+                            Search for an official {selectedPlace.category === 'Restaurant' ? 'menu' : 'price list'}
+                          </a>
+                        </>
+                      ) : (
+                        <p className="explore__estimate-disclaimer">
+                          No admission price is listed for this place. Confirm whether any fee or donation is expected directly with the venue.
+                        </p>
+                      )}
                     </>
                   ) : (
                     <>
@@ -284,7 +539,9 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
                     <span>{selectedPlace.openingHours}</span>
                   </div>
                   {selectedPlace.source === 'foursquare' ? (
-                    <p className="explore__last-entry">Opening hours are not requested in the free-tier search.</p>
+                    <a className="explore__last-entry" href={currentPlaceMapUrl} target="_blank" rel="noreferrer">
+                      Hours aren’t in this listing. Check current hours with the venue or on Google Maps.
+                    </a>
                   ) : (
                     <p className="explore__last-entry">Last entry at {selectedPlace.lastEntry}</p>
                   )}
@@ -298,7 +555,7 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
                 <h3 className="explore__map-title">Location Map</h3>
                 <a
                   className="explore__directions"
-                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${selectedPlace.name}, ${selectedPlace.locationName}`)}`}
+                  href={currentPlaceMapUrl}
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -306,40 +563,31 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
                 </a>
               </div>
               <div className="explore__map">
-                <a
-                  className="explore__map-link"
-                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${selectedPlace.name}, ${selectedPlace.locationName}`)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <MapPin className="explore__map-pin-icon" />
-                  <span>{selectedPlace.locationName}</span>
-                  <strong>Open in Google Maps</strong>
-                </a>
+                <iframe
+                  title={`Map showing ${selectedPlace.name}`}
+                  src={currentPlaceMapEmbedUrl}
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                  allowFullScreen
+                />
               </div>
+              <p className="explore__map-attribution">Map by Google Maps · confirm the pin and address before traveling.</p>
             </section>
           </main>
 
-          {/* Fixed Floating Bottom Add To Itinerary Action Button */}
-          <div className="explore__add-action">
-            <button
-              onClick={() => handleAddAction(selectedPlace)}
-              disabled={showAddSuccess}
-              className={`explore__add-button ${showAddSuccess ? 'explore__add-button--success' : ''}`}
-            >
-              {showAddSuccess ? (
-                <>
-                  <Check className="explore__added-icon" /> Added to Your Plan!
-                </>
-              ) : (
-                <>
-                  <Calendar className="explore__calendar-icon" /> Add to Consolidated Itinerary
-                </>
-              )}
-            </button>
-          </div>
         </div>
       ) : null}
+      {selectedPlace && (
+        <div className="explore__add-action">
+          <button
+            type="button"
+            onClick={() => handleAddAction(selectedPlace)}
+            className="explore__add-button"
+          >
+            <Calendar className="explore__calendar-icon" /> Add to itinerary
+          </button>
+        </div>
+      )}
 
       {/* Main Explore Screen Layout */}
       <section className="explore__main-section">

@@ -1,0 +1,26 @@
+@reference "../index.css";
+
+.itinerary-import { @apply rounded-3xl border border-emerald-100 bg-white p-5 shadow-sm flex flex-col gap-4; }
+.itinerary-import__heading { @apply flex flex-wrap items-center justify-between gap-3; }
+.itinerary-import__heading h3 { @apply text-sm font-bold text-slate-800; }
+.itinerary-import__heading p { @apply mt-1 text-[11px] leading-relaxed text-slate-500; }
+.itinerary-import__file-button { @apply cursor-pointer rounded-xl bg-emerald-700 px-4 py-2.5 text-center text-[10px] font-bold uppercase tracking-wide text-white hover:bg-emerald-800; }
+.itinerary-import__file-button input { @apply sr-only; }
+.itinerary-import__filename { @apply text-[11px] font-semibold text-emerald-800; }
+.itinerary-import__consent { @apply flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[10px] leading-relaxed text-amber-950; }
+.itinerary-import__consent input { @apply mt-0.5 accent-emerald-700; }
+.itinerary-import__parse-button, .itinerary-import__confirm { @apply self-start rounded-xl bg-emerald-700 px-4 py-2.5 text-[10px] font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50; }
+.itinerary-import__error { @apply text-xs font-semibold text-red-600; }
+.itinerary-import__preview { @apply flex flex-col gap-3 border-t border-slate-100 pt-4; }
+.itinerary-import__summary { @apply flex flex-wrap justify-between gap-2 text-xs text-slate-700; }
+.itinerary-import__summary strong { @apply font-bold; }
+.itinerary-import__preview > label { @apply flex flex-col gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500; }
+.itinerary-import__preview > label input { @apply w-fit rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold normal-case tracking-normal text-slate-700; }
+.itinerary-import__preview fieldset { @apply flex flex-col gap-2 rounded-xl border border-slate-200 p-3; }
+.itinerary-import__preview legend { @apply px-1 text-[10px] font-bold text-slate-600; }
+.itinerary-import__preview fieldset label { @apply flex items-start gap-2 text-[10px] leading-relaxed text-slate-600; }
+.itinerary-import__preview fieldset input { @apply mt-0.5 accent-emerald-700; }
+.itinerary-import__stops { @apply max-h-48 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-100; }
+.itinerary-import__stops li { @apply flex justify-between gap-3 px-3 py-2 text-[10px] text-slate-600; }
+.itinerary-import__stops li span:first-child { @apply font-semibold text-slate-700; }
+.itinerary-import__replace-note, .itinerary-import__date-note { @apply text-[10px] leading-relaxed text-slate-500; }
