@@ -15,6 +15,8 @@
 .explore__hero-placeholder { @apply w-full h-full bg-linear-to-br from-emerald-900 via-emerald-700 to-amber-500; }
 .explore__hero-shade { @apply absolute inset-0 bg-linear-to-t from-slate-950/85 via-slate-950/20 to-transparent; }
 .explore__hero-caption { @apply absolute bottom-0 left-0 p-6 w-full text-white; }
+.explore__photo-attribution { @apply absolute top-1 right-2 z-10 max-w-[70%] truncate text-right text-[9px] text-white/90; }
+.explore__photo-attribution a { @apply underline; }
 .explore__badges { @apply flex flex-wrap gap-2 mb-3; }
 .explore__halal-badge { @apply inline-flex items-center gap-1 bg-emerald-700 text-white px-3 py-1.5 rounded-full text-[10px] font-bold tracking-wider uppercase; }
 .explore__halal-badge--not-listed { @apply bg-amber-500 text-slate-950; }
@@ -53,8 +55,11 @@
 .explore__price-tier-check { @apply w-fit rounded-lg border border-emerald-200 bg-white px-3 py-2 text-left text-[10px] font-bold text-emerald-800; }
 .explore__price-tier-option { @apply flex flex-col gap-2 rounded-xl border border-white bg-white p-3 text-[10px] text-slate-700; }
 .explore__price-tier-option button { @apply rounded-lg bg-emerald-700 px-3 py-2 text-left text-[10px] font-bold text-white; }
-.explore__hours { @apply space-y-1 text-xs text-slate-500; }
-.explore__hours-row { @apply flex justify-between items-baseline font-bold text-slate-800; }
+.explore__hours { @apply space-y-3 text-xs text-slate-500; }
+.explore__hours-list { @apply divide-y divide-slate-100; }
+.explore__hours-row { @apply grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 py-2 first:pt-0 last:pb-0; }
+.explore__hours-day { @apply font-bold text-slate-800; }
+.explore__hours-times { @apply min-w-0 text-right leading-relaxed text-slate-600; }
 .explore__last-entry { @apply text-[10px] text-amber-800 mt-4 font-semibold flex items-center gap-1 bg-amber-50 border border-amber-100 px-2.5 py-1.5 rounded-xl w-fit; }
 .explore__map-section { @apply flex flex-col gap-3; }
 .explore__section-heading { @apply flex justify-between items-center; }

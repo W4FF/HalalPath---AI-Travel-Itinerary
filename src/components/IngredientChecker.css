@@ -1,0 +1,250 @@
+@reference "../index.css";
+
+.ingredient-checker {
+  @apply flex flex-col gap-6 max-w-3xl mx-auto;
+}
+
+.ingredient-checker__header {
+  @apply flex flex-col gap-2;
+}
+
+.ingredient-checker__eyebrow {
+  @apply inline-flex items-center gap-2 text-[10px] font-extrabold tracking-[0.18em] text-emerald-700;
+}
+
+.ingredient-checker__eyebrow svg {
+  @apply w-4 h-4;
+}
+
+.ingredient-checker__header h2 {
+  @apply text-2xl font-extrabold tracking-tight text-slate-800;
+}
+
+.ingredient-checker__header p {
+  @apply text-sm leading-relaxed text-slate-500;
+}
+
+.ingredient-checker__form {
+  @apply flex flex-col gap-3 rounded-3xl border border-slate-100 bg-white p-5 shadow-sm;
+}
+
+.ingredient-checker__scan {
+  @apply mb-2 flex flex-col gap-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4;
+}
+
+.ingredient-checker__scan-copy h3 {
+  @apply text-sm font-extrabold text-slate-800;
+}
+
+.ingredient-checker__scan-copy p,
+.ingredient-checker__photo > p {
+  @apply mt-1 text-xs leading-relaxed text-slate-500;
+}
+
+.ingredient-checker__scan-actions,
+.ingredient-checker__photo-actions {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.ingredient-checker__file-input {
+  @apply sr-only;
+}
+
+.ingredient-checker__secondary-button {
+  @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-60;
+}
+
+.ingredient-checker__secondary-button svg {
+  @apply h-4 w-4;
+}
+
+.ingredient-checker__photo {
+  @apply flex flex-col gap-2 border-t border-emerald-100 pt-4;
+}
+
+.ingredient-checker__photo img {
+  @apply max-h-64 w-full rounded-xl bg-white object-contain;
+}
+
+.ingredient-checker__photo-actions {
+  @apply justify-between;
+}
+
+.ingredient-checker__photo-actions > span {
+  @apply max-w-full break-all text-[11px] font-medium text-slate-600;
+}
+
+.ingredient-checker__spinner {
+  @apply animate-spin;
+}
+
+.ingredient-checker__form label {
+  @apply text-sm font-bold text-slate-800;
+}
+
+.ingredient-checker__form textarea {
+  @apply w-full resize-y rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm leading-relaxed text-slate-800 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15;
+}
+
+.ingredient-checker__form textarea::placeholder {
+  @apply text-slate-400;
+}
+
+.ingredient-checker__hint {
+  @apply text-xs leading-relaxed text-slate-500;
+}
+
+.ingredient-checker__error {
+  @apply text-xs font-semibold text-red-700;
+}
+
+.ingredient-checker__submit {
+  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-800 px-5 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-sm transition hover:bg-emerald-900 active:scale-[0.99];
+}
+
+.ingredient-checker__submit svg {
+  @apply h-4 w-4;
+}
+
+.ingredient-checker__key {
+  @apply grid grid-cols-1 gap-3 sm:grid-cols-3;
+}
+
+.ingredient-checker__key-card {
+  @apply flex items-start gap-3 rounded-2xl border p-4;
+}
+
+.ingredient-checker__key-card > svg {
+  @apply mt-0.5 h-5 w-5 shrink-0;
+}
+
+.ingredient-checker__key-card h3 {
+  @apply text-xs font-extrabold;
+}
+
+.ingredient-checker__key-card p {
+  @apply mt-1 text-[11px] leading-relaxed text-slate-600;
+}
+
+.ingredient-checker__key-card--halal {
+  @apply border-emerald-100 bg-emerald-50 text-emerald-800;
+}
+
+.ingredient-checker__key-card--shubhah {
+  @apply border-amber-100 bg-amber-50 text-amber-800;
+}
+
+.ingredient-checker__key-card--haram {
+  @apply border-red-100 bg-red-50 text-red-800;
+}
+
+.ingredient-checker__results {
+  @apply overflow-hidden rounded-3xl border bg-white shadow-sm;
+}
+
+.ingredient-checker__results--halal {
+  @apply border-emerald-200;
+}
+
+.ingredient-checker__results--shubhah {
+  @apply border-amber-200;
+}
+
+.ingredient-checker__results--haram {
+  @apply border-red-200;
+}
+
+.ingredient-checker__summary {
+  @apply flex items-center gap-3 border-b border-slate-100 bg-slate-50/80 p-5;
+}
+
+.ingredient-checker__summary > svg {
+  @apply h-6 w-6 shrink-0;
+}
+
+.ingredient-checker__results--halal .ingredient-checker__summary > svg {
+  @apply text-emerald-700;
+}
+
+.ingredient-checker__results--shubhah .ingredient-checker__summary > svg {
+  @apply text-amber-700;
+}
+
+.ingredient-checker__results--haram .ingredient-checker__summary > svg {
+  @apply text-red-700;
+}
+
+.ingredient-checker__summary span {
+  @apply text-[10px] font-bold uppercase tracking-widest text-slate-500;
+}
+
+.ingredient-checker__summary h3 {
+  @apply mt-0.5 text-lg font-extrabold text-slate-800;
+}
+
+.ingredient-checker__list {
+  @apply divide-y divide-slate-100;
+}
+
+.ingredient-checker__item {
+  @apply px-5 py-4;
+}
+
+.ingredient-checker__item-heading {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.ingredient-checker__item-heading svg {
+  @apply h-4 w-4 shrink-0;
+}
+
+.ingredient-checker__item-heading strong {
+  @apply min-w-0 flex-1 break-words text-sm font-bold text-slate-800;
+}
+
+.ingredient-checker__item-heading span {
+  @apply rounded-full px-2.5 py-1 text-[10px] font-bold;
+}
+
+.ingredient-checker__item--halal .ingredient-checker__item-heading svg,
+.ingredient-checker__item--halal .ingredient-checker__item-heading span {
+  @apply text-emerald-800;
+}
+
+.ingredient-checker__item--halal .ingredient-checker__item-heading span {
+  @apply bg-emerald-50;
+}
+
+.ingredient-checker__item--shubhah .ingredient-checker__item-heading svg,
+.ingredient-checker__item--shubhah .ingredient-checker__item-heading span {
+  @apply text-amber-800;
+}
+
+.ingredient-checker__item--shubhah .ingredient-checker__item-heading span {
+  @apply bg-amber-50;
+}
+
+.ingredient-checker__item--haram .ingredient-checker__item-heading svg,
+.ingredient-checker__item--haram .ingredient-checker__item-heading span {
+  @apply text-red-800;
+}
+
+.ingredient-checker__item--haram .ingredient-checker__item-heading span {
+  @apply bg-red-50;
+}
+
+.ingredient-checker__item > p {
+  @apply ml-6 mt-1.5 text-xs leading-relaxed text-slate-500;
+}
+
+.ingredient-checker__disclaimer {
+  @apply flex items-start gap-3 rounded-2xl border border-amber-100 bg-amber-50/80 p-4 text-amber-950;
+}
+
+.ingredient-checker__disclaimer > svg {
+  @apply mt-0.5 h-5 w-5 shrink-0 text-amber-700;
+}
+
+.ingredient-checker__disclaimer p {
+  @apply text-xs leading-relaxed;
+}

@@ -1,3 +1,8 @@
+param(
+  [ValidateRange(1, 65535)]
+  [int]$Port = 8081
+)
+
 $ErrorActionPreference = 'Stop'
 
 $projectRoot = Resolve-Path (Join-Path $PSScriptRoot '..')
@@ -37,8 +42,8 @@ if ($osmFiles.Count -eq 0) {
   throw "No OpenStreetMap PBF file found in $dataDirectory."
 }
 
-Write-Host 'Building the local OpenTripPlanner graph and starting its server...'
-& java -Xmx4G -jar $jarPath --build --serve $dataDirectory
+Write-Host "Building the local OpenTripPlanner graph and starting its server on port $Port..."
+& java -Xmx4G -jar $jarPath --build --serve --port $Port $dataDirectory
 if ($LASTEXITCODE -ne 0) {
   exit $LASTEXITCODE
 }

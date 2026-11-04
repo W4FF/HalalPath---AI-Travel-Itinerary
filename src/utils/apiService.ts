@@ -1,24 +1,31 @@
-export interface FoursquarePlace {
-  fsq_place_id: string;
-  name: string;
-  categories?: Array<{ name: string }>;
-  geocodes?: {
-    main?: {
-      latitude?: number;
-      longitude?: number;
-    };
+export interface GooglePlace {
+  id: string;
+  displayName?: { text?: string };
+  types?: string[];
+  primaryTypeDisplayName?: { text?: string };
+  formattedAddress?: string;
+  location?: { latitude?: number; longitude?: number };
+  googleMapsUri?: string;
+  websiteUri?: string;
+  editorialSummary?: { text?: string };
+  regularOpeningHours?: { weekdayDescriptions?: string[] };
+  currentOpeningHours?: {
+    openNow?: boolean;
+    weekdayDescriptions?: string[];
   };
-  location?: {
-    formatted_address?: string;
-    address?: string;
-    locality?: string;
-    region?: string;
-    country?: string;
+  priceLevel?: 'PRICE_LEVEL_FREE' | 'PRICE_LEVEL_INEXPENSIVE' | 'PRICE_LEVEL_MODERATE' | 'PRICE_LEVEL_EXPENSIVE' | 'PRICE_LEVEL_VERY_EXPENSIVE';
+  priceRange?: {
+    startPrice?: { currencyCode?: string; units?: string; nanos?: number };
+    endPrice?: { currencyCode?: string; units?: string; nanos?: number };
   };
+  photos?: Array<{
+    name: string;
+    authorAttributions?: Array<{ displayName?: string; uri?: string }>;
+  }>;
 }
 
-interface FoursquareSearchResponse {
-  results?: FoursquarePlace[];
+interface GooglePlaceSearchResponse {
+  places?: GooglePlace[];
 }
 
 export interface TransitRouteOption {
@@ -27,6 +34,12 @@ export interface TransitRouteOption {
   fareAmount?: number;
   mode: string;
   transfers: number;
+  steps: Array<{
+    line: string;
+    from: string;
+    to: string;
+    durationMinutes: number;
+  }>;
 }
 
 interface TransitRouteResponse {
@@ -36,7 +49,7 @@ interface TransitRouteResponse {
 class ApiService {
   private static instance: ApiService;
 
-  private readonly baseUrl = '/api/foursquare/places/search';
+  private readonly baseUrl = '/api/google/places';
 
   private constructor() {}
 
@@ -51,19 +64,14 @@ class ApiService {
     query: string,
     near = 'Japan',
     signal?: AbortSignal,
-  ): Promise<FoursquarePlace[]> {
-    const params = new URLSearchParams({
-      near,
-      limit: '10',
-      fields: 'fsq_place_id,name,categories,location',
-    });
-    if (query.trim()) params.set('query', query.trim());
-
-    const response = await fetch(`${this.baseUrl}?${params.toString()}`, {
-      method: 'GET',
+  ): Promise<GooglePlace[]> {
+    const response = await fetch(`${this.baseUrl}/search`, {
+      method: 'POST',
       headers: {
         Accept: 'application/json',
+        'Content-Type': 'application/json',
       },
+      body: JSON.stringify({ query: query.trim(), near: near.trim() }),
       signal,
     });
 
@@ -72,32 +80,31 @@ class ApiService {
       let errorDetail = responseBody;
 
       try {
-        const errorData = JSON.parse(responseBody) as { message?: string; error?: string };
-        errorDetail = errorData.message ?? errorData.error ?? responseBody;
+        const errorData = JSON.parse(responseBody) as { error?: string };
+        errorDetail = errorData.error ?? responseBody;
       } catch {
         // Use the response body as-is when it is not JSON.
       }
 
       throw new Error(
-        `Foursquare place search failed (${response.status})${errorDetail ? `: ${errorDetail}` : '.'}`,
+        `Google Places search failed (${response.status})${errorDetail ? `: ${errorDetail}` : '.'}`,
       );
     }
 
-    const data = (await response.json()) as FoursquareSearchResponse;
-    if (!Array.isArray(data.results)) {
-      throw new Error('Foursquare returned an unexpected place search response.');
+    const data = (await response.json()) as GooglePlaceSearchResponse;
+    if (!Array.isArray(data.places)) {
+      throw new Error('Google Places returned an unexpected place search response.');
     }
 
-    return data.results;
+    return data.places;
   }
 
-  public async fetchPlacePriceLevel(
+  public async fetchPlaceDetails(
     placeId: string,
     signal?: AbortSignal,
-  ): Promise<number | null> {
-    const params = new URLSearchParams({ fields: 'price' });
+  ): Promise<GooglePlace> {
     const response = await fetch(
-      `/api/foursquare/places/${encodeURIComponent(placeId)}?${params.toString()}`,
+      `${this.baseUrl}/${encodeURIComponent(placeId)}`,
       {
         headers: { Accept: 'application/json' },
         signal,
@@ -109,24 +116,27 @@ class ApiService {
       let errorDetail = responseBody;
 
       try {
-        const errorData = JSON.parse(responseBody) as { message?: string; error?: string };
-        errorDetail = errorData.message ?? errorData.error ?? responseBody;
+        const errorData = JSON.parse(responseBody) as { error?: string };
+        errorDetail = errorData.error ?? responseBody;
       } catch {
         // Use the response body as-is when it is not JSON.
       }
 
       throw new Error(
-        `Foursquare price tier lookup failed (${response.status})${errorDetail ? `: ${errorDetail}` : '.'}`,
+        `Google Places details failed (${response.status})${errorDetail ? `: ${errorDetail}` : '.'}`,
       );
     }
 
-    const data = (await response.json()) as { price?: unknown };
-    if (data.price === undefined || data.price === null) return null;
-    if (typeof data.price !== 'number' || !Number.isInteger(data.price) || data.price < 1 || data.price > 4) {
-      throw new Error('Foursquare returned an unexpected price tier.');
+    const data = (await response.json()) as GooglePlace;
+    if (!data || data.id !== placeId) {
+      throw new Error('Google Places returned unexpected place details.');
     }
 
-    return data.price;
+    return data;
+  }
+
+  public getPlacePhotoUrl(photoName: string): string {
+    return `/api/google/photos?name=${encodeURIComponent(photoName)}`;
   }
 
   public async fetchTransitRoutes(
@@ -175,6 +185,15 @@ class ApiService {
       || typeof route.mode !== 'string'
       || !Number.isInteger(route.transfers)
       || route.transfers < 0
+      || !Array.isArray(route.steps)
+      || route.steps.some((step) =>
+        !step
+        || typeof step.line !== 'string'
+        || typeof step.from !== 'string'
+        || typeof step.to !== 'string'
+        || !Number.isFinite(step.durationMinutes)
+        || step.durationMinutes < 0
+      )
     )) {
       throw new Error('The transit service returned an unexpected route response.');
     }

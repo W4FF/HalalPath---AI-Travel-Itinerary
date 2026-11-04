@@ -4,7 +4,7 @@ import { Clock, Wallet, Utensils, Phone, MapPin, Bell, Menu, Navigation, Check }
 
 interface DashboardProps {
   userName: string;
-  onNavigateToTab: (tab: 'home' | 'explore' | 'itinerary') => void;
+  onNavigateToTab: (tab: 'home' | 'explore' | 'itinerary' | 'ingredients') => void;
   onOpenPrayerTimes: () => void;
   onOpenBudgetAnalysis: () => void;
   budgetTotal: number;

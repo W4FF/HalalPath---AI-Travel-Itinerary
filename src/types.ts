@@ -8,6 +8,9 @@ export interface Place {
   longitude?: number;
   city: string;
   imageUrl: string;
+  imageAttributions?: Array<{ displayName?: string; uri?: string }>;
+  googleMapsUri?: string;
+  websiteUrl?: string;
   description: string;
   detailedDescription: string;
   estimatedCost: {
@@ -16,17 +19,23 @@ export interface Place {
     child: string;
   };
   openingHours: string;
+  isOpenNow?: boolean;
   lastEntry: string;
   priceLevel?: number;
+  googlePriceRange?: {
+    minimum: number;
+    maximum: number;
+    currencyCode: string;
+  };
   budgetEstimateAmount?: number;
   budgetEstimateRange?: {
     minimum: number;
     maximum: number;
   };
-  budgetEstimateSource?: 'foursquare-price-level' | 'manual';
+  budgetEstimateSource?: 'google-price-level' | 'google-price-range' | 'foursquare-price-level' | 'manual';
   budgetEstimatePriceLevel?: number;
   halalStatus?: 'mentioned' | 'not-listed' | 'not-halal';
-  source?: 'foursquare';
+  source?: 'google' | 'foursquare';
 }
 
 export interface Activity {
@@ -45,6 +54,12 @@ export interface Activity {
   transportFare?: number;
   transportDurationMinutes?: number;
   transportMode?: string;
+  transportRouteSteps?: Array<{
+    line: string;
+    from: string;
+    to: string;
+    durationMinutes: number;
+  }>;
   transportEstimateSource?: 'demo' | 'manual' | 'otp';
 }
 

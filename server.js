@@ -213,7 +213,7 @@ app.post('/api/ai/price-estimate', async (request, response) => {
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 45_000 } });
     const result = await ai.models.generateContent({
       model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
       contents: [
@@ -267,7 +267,18 @@ app.post('/api/ai/price-estimate', async (request, response) => {
     });
   } catch (error) {
     console.error('AI price estimate request failed:', error);
-    response.status(502).json({ error: 'The AI service could not estimate this place. Please try again.' });
+    const errorMessage = error instanceof Error ? error.message.toLowerCase() : '';
+    const errorStatus = typeof error === 'object' && error !== null && 'status' in error
+      ? String(error.status)
+      : '';
+    const message = errorStatus === '401' || errorStatus === '403'
+      ? 'Gemini rejected the API key or access to the configured model. Check the key, model, and project permissions.'
+      : errorStatus === '429'
+        ? 'Gemini rate limit or quota reached. Check the project quota and try again later.'
+        : errorMessage.includes('timeout') || errorMessage.includes('timed out')
+          ? 'Gemini took too long to estimate this place. Try again.'
+          : 'Gemini could not estimate this place. Check the server log and try again.';
+    response.status(502).json({ error: message });
   }
 });
 
@@ -426,7 +437,7 @@ app.post('/api/ai/itinerary-import', express.text({ limit: '64kb', type: 'text/p
 
 app.post('/api/transit/routes', async (request, response) => {
   const otpUrl = process.env.OTP_GRAPHQL_URL
-    || 'http://127.0.0.1:8080/otp/routers/default/index/graphql';
+    || 'http://127.0.0.1:8081/otp/routers/default/index/graphql';
 
   let endpoint;
   try {
@@ -472,6 +483,10 @@ app.post('/api/transit/routes', async (request, response) => {
           legs {
             mode
             distance
+            duration
+            from { name }
+            to { name }
+            route { shortName longName }
             fareProducts {
               id
               product {
@@ -507,7 +522,11 @@ app.post('/api/transit/routes', async (request, response) => {
     });
     if (!upstream.ok) {
       console.error(`OpenTripPlanner returned HTTP ${upstream.status}.`);
-      response.status(502).json({ error: 'OpenTripPlanner could not calculate routes. Check that the local OTP server is running.' });
+      response.status(503).json({
+        error: upstream.status === 401 || upstream.status === 403 || upstream.status === 404
+          ? 'The configured transit endpoint is not accepting OTP requests. Check OTP_GRAPHQL_URL and confirm OpenTripPlanner is running on that port.'
+          : 'OpenTripPlanner could not calculate routes. Confirm the OTP graph is loaded and the transit service is running.',
+      });
       return;
     }
 
@@ -538,8 +557,10 @@ app.post('/api/transit/routes', async (request, response) => {
 
       const fareProducts = new Map();
       const modes = new Set();
+      const steps = [];
       let distanceMeters = 0;
       let hasCompleteJpyFare = true;
+      let hasUnsupportedTransitMode = false;
 
       for (const leg of itinerary.legs) {
         if (
@@ -553,7 +574,18 @@ app.post('/api/transit/routes', async (request, response) => {
         }
 
         distanceMeters += leg.distance;
-        if (leg.mode !== 'WALK') modes.add(leg.mode);
+        if (leg.mode !== 'WALK') {
+          modes.add(leg.mode);
+          if (!['RAIL', 'SUBWAY'].includes(leg.mode)) hasUnsupportedTransitMode = true;
+          else {
+            steps.push({
+              line: leg.route?.shortName || leg.route?.longName || (leg.mode === 'SUBWAY' ? 'Subway' : 'Train'),
+              from: leg.from?.name || 'Boarding station',
+              to: leg.to?.name || 'Alighting station',
+              durationMinutes: Number.isFinite(leg.duration) ? Math.round(leg.duration / 60) : 0,
+            });
+          }
+        }
 
         const legFareProducts = leg.fareProducts ?? [];
         if (leg.mode !== 'WALK' && legFareProducts.length === 0) hasCompleteJpyFare = false;
@@ -589,43 +621,184 @@ app.post('/api/transit/routes', async (request, response) => {
         ...(fareAmount === undefined ? {} : { fareAmount }),
         mode: [...modes].join(' / ') || 'Walk',
         transfers: itinerary.numberOfTransfers,
+        steps,
+        hasUnsupportedTransitMode,
       };
-    });
+    }).filter((route) => route.steps.length > 0 && !route.hasUnsupportedTransitMode)
+      .map(({ hasUnsupportedTransitMode: _ignored, ...route }) => route);
 
     response.json({ routes });
   } catch (error) {
     console.error('OpenTripPlanner route request failed:', error);
-    response.status(502).json({
-      error: error instanceof Error && error.name === 'TimeoutError'
+    const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+    response.status(timedOut ? 504 : 503).json({
+      error: timedOut
         ? 'OpenTripPlanner took too long to calculate this route. Try again.'
-        : 'OpenTripPlanner is unavailable. Check that the server and transit graph are running.',
+        : 'OpenTripPlanner is unreachable. Start the OTP server, load a transit graph, and verify OTP_GRAPHQL_URL.',
     });
   }
 });
 
-app.use('/api/foursquare', async (request, response) => {
-  const apiKey = process.env.FOURSQUARE_API_KEY || process.env.VITE_FOURSQUARE_API_KEY;
+const googlePlacesSearchFields = [
+  'places.id',
+  'places.displayName',
+  'places.types',
+  'places.primaryTypeDisplayName',
+  'places.formattedAddress',
+  'places.location',
+  'places.googleMapsUri',
+  'places.photos',
+].join(',');
+const googlePlaceDetailFields = [
+  'id',
+  'displayName',
+  'types',
+  'primaryTypeDisplayName',
+  'formattedAddress',
+  'location',
+  'googleMapsUri',
+  'websiteUri',
+  'editorialSummary',
+  'regularOpeningHours',
+  'currentOpeningHours',
+  'priceLevel',
+  'priceRange',
+  'photos',
+].join(',');
+
+function googlePlacesApiKey(response) {
+  const apiKey = process.env.GOOGLE_MAPS_API_KEY;
   if (!apiKey) {
-    response.status(503).json({ error: 'Foursquare is not configured on this server.' });
+    response.status(503).json({
+      error: 'Google Places is not configured. Set GOOGLE_MAPS_API_KEY in .env.local and restart the server.',
+    });
+    return null;
+  }
+
+  return apiKey;
+}
+
+function googlePlacesError(response, upstream, operation) {
+  const status = upstream.status;
+  console.error(`Google Places ${operation} failed with HTTP ${status}.`);
+  response.status(status === 429 ? 429 : status === 400 ? 400 : 502).json({
+    error: status === 429
+      ? 'Google Places quota or rate limit reached. Check the Google Cloud project billing and quota.'
+      : status === 400
+        ? 'Google Places rejected the request. Check that the Places API (New) is enabled and its fields are available.'
+        : 'Google Places is temporarily unavailable.',
+  });
+}
+
+app.post('/api/google/places/search', async (request, response) => {
+  const apiKey = googlePlacesApiKey(response);
+  if (!apiKey) return;
+
+  const { query, near } = request.body ?? {};
+  if (
+    typeof query !== 'string' ||
+    query.length > 200 ||
+    typeof near !== 'string' ||
+    !near.trim() ||
+    near.length > 160
+  ) {
+    response.status(400).json({ error: 'Enter a search term of at most 200 characters and a location of at most 160 characters.' });
+    return;
+  }
+
+  const searchText = query.trim()
+    ? /\bin\b/i.test(query.trim()) ? query.trim() : `${query.trim()} in ${near.trim()}`
+    : `popular tourist attractions in ${near.trim()}`;
+
+  try {
+    const upstream = await fetch('https://places.googleapis.com/v1/places:searchText', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': apiKey,
+        'X-Goog-FieldMask': googlePlacesSearchFields,
+      },
+      body: JSON.stringify({
+        textQuery: searchText,
+        pageSize: 10,
+        languageCode: 'en',
+        regionCode: 'JP',
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!upstream.ok) {
+      googlePlacesError(response, upstream, 'search');
+      return;
+    }
+
+    response.json(await upstream.json());
+  } catch (error) {
+    console.error('Google Places search request failed:', error);
+    response.status(502).json({ error: 'Google Places search is temporarily unavailable.' });
+  }
+});
+
+app.get('/api/google/places/:placeId', async (request, response) => {
+  const apiKey = googlePlacesApiKey(response);
+  if (!apiKey) return;
+  const { placeId } = request.params;
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(placeId)) {
+    response.status(400).json({ error: 'Google place ID is invalid.' });
     return;
   }
 
   try {
-    const query = new URLSearchParams(request.query);
-    const upstream = await fetch(`https://places-api.foursquare.com${request.path}?${query}`, {
+    const upstream = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
       headers: {
-        Authorization: 'Bearer ' + apiKey,
-        Accept: 'application/json',
-        'X-Places-Api-Version': '2025-06-17',
+        'X-Goog-Api-Key': apiKey,
+        'X-Goog-FieldMask': googlePlaceDetailFields,
       },
+      signal: AbortSignal.timeout(15_000),
     });
-    response.status(upstream.status);
-    response.type(upstream.headers.get('content-type') || 'application/json');
-    response.send(await upstream.text());
+    if (!upstream.ok) {
+      googlePlacesError(response, upstream, 'place details');
+      return;
+    }
+
+    response.json(await upstream.json());
+  } catch (error) {
+    console.error('Google Places details request failed:', error);
+    response.status(502).json({ error: 'Google Place details are temporarily unavailable.' });
+  }
+});
+
+app.get('/api/google/photos', async (request, response) => {
+  const apiKey = googlePlacesApiKey(response);
+  if (!apiKey) return;
+  const photoName = request.query.name;
+  if (
+    typeof photoName !== 'string' ||
+    !/^places\/[A-Za-z0-9_-]+\/photos\/[A-Za-z0-9_-]+$/.test(photoName)
+  ) {
+    response.status(400).json({ error: 'Google place photo reference is invalid.' });
+    return;
+  }
+
+  try {
+    const mediaUrl = new URL(`https://places.googleapis.com/v1/${photoName}/media`);
+    mediaUrl.searchParams.set('maxWidthPx', '1200');
+    mediaUrl.searchParams.set('skipHttpRedirect', 'true');
+    mediaUrl.searchParams.set('key', apiKey);
+    const upstream = await fetch(mediaUrl, { signal: AbortSignal.timeout(15_000) });
+    if (!upstream.ok) {
+      googlePlacesError(response, upstream, 'photo');
+      return;
+    }
+
+    const media = await upstream.json();
+    if (typeof media.photoUri !== 'string' || !media.photoUri.startsWith('https://')) {
+      throw new Error('Google Places returned an invalid photo URI.');
+    }
+    response.redirect(302, media.photoUri);
 
   } catch (error) {
-    console.error('Foursquare place search failed:', error);
-    response.status(502).json({ error: 'Place search is temporarily unavailable.' });
+    console.error('Google Places photo request failed:', error);
+    response.status(502).json({ error: 'Google Place photo is temporarily unavailable.' });
   }
 });
 

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import './App.css';
-import { Home, Compass, Calendar, Menu, Bell, Sparkles, X, Heart, Shield, HelpCircle, Check, Share2, LoaderCircle } from 'lucide-react';
+import { Home, Compass, Calendar, Menu, Bell, Sparkles, X, Heart, Shield, HelpCircle, Check, Share2, LoaderCircle, ScanLine } from 'lucide-react';
 import { INITIAL_ITINERARY } from './data';
 import { Place, Activity, BudgetPlan, DayPassPlan, Expense } from './types';
 import { AuthUser } from './types/auth';
@@ -20,6 +20,7 @@ import Alternatives from './components/Alternatives';
 import ShareModal from './components/ShareModal';
 import AiChatAssistant from './components/AiChatAssistant';
 import ProfileMenu from './components/ProfileMenu';
+import IngredientChecker from './components/IngredientChecker';
 
 const DEFAULT_BUDGET_PLAN: BudgetPlan = {
   Food: 30000,
@@ -69,6 +70,17 @@ function isActivity(value: unknown): value is Activity {
     && (activity.transportFare === undefined || (typeof activity.transportFare === 'number' && Number.isFinite(activity.transportFare) && activity.transportFare >= 0))
     && (activity.transportDurationMinutes === undefined || (typeof activity.transportDurationMinutes === 'number' && Number.isFinite(activity.transportDurationMinutes) && activity.transportDurationMinutes >= 0))
     && (activity.transportMode === undefined || typeof activity.transportMode === 'string')
+    && (activity.transportRouteSteps === undefined || (
+      Array.isArray(activity.transportRouteSteps)
+      && activity.transportRouteSteps.every((step) =>
+        typeof step.line === 'string'
+        && typeof step.from === 'string'
+        && typeof step.to === 'string'
+        && typeof step.durationMinutes === 'number'
+        && Number.isFinite(step.durationMinutes)
+        && step.durationMinutes >= 0
+      )
+    ))
     && (activity.transportEstimateSource === undefined || ['demo', 'manual', 'otp'].includes(String(activity.transportEstimateSource)));
 }
 
@@ -100,7 +112,7 @@ export default function App() {
   const [authStatus, setAuthStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [authError, setAuthError] = useState('');
   const [storageReadyUserId, setStorageReadyUserId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'home' | 'explore' | 'itinerary'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'explore' | 'itinerary' | 'ingredients'>('home');
   const [subScreen, setSubScreen] = useState<null | 'prayer-times' | 'budget-analysis' | 'alternatives'>(null);
   
   // Floating AI Chat Assistant & Share Modal Overlays
@@ -173,7 +185,22 @@ export default function App() {
       }
     };
 
-    setItinerary(readUserData('itinerary', (value): value is Activity[] => Array.isArray(value) && value.every(isActivity), INITIAL_ITINERARY));
+    const savedItinerary = readUserData(
+      'itinerary',
+      (value): value is Activity[] => Array.isArray(value) && value.every(isActivity),
+      INITIAL_ITINERARY,
+    );
+    setItinerary(savedItinerary.map((activity) => activity.transportEstimateSource === 'demo'
+      ? {
+          ...activity,
+          transportDistanceKm: undefined,
+          transportFare: undefined,
+          transportDurationMinutes: undefined,
+          transportMode: undefined,
+          transportRouteSteps: undefined,
+          transportEstimateSource: undefined,
+        }
+      : activity));
     setBudgetPlan(readUserData('budget-plan', isBudgetPlan, DEFAULT_BUDGET_PLAN));
     setExpenses(readUserData('budget-expenses', (value): value is Expense[] => Array.isArray(value) && value.every(isExpense), []));
     setDayPassPlans(readUserData('day-pass-plans', isDayPassPlans, {}));
@@ -613,6 +640,8 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'ingredients' && <IngredientChecker />}
+
       </main>
 
       {/* Floating Action Button (FAB) for AI chat - accessible everywhere */}
@@ -672,6 +701,18 @@ export default function App() {
         >
           <Calendar className="tab-button__icon" />
           <span className="tab-button__label">Itinerary</span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab('ingredients');
+            setSubScreen(null);
+          }}
+          className={`tab-button ${activeTab === 'ingredients' ? 'tab-button--active' : 'tab-button--inactive'}`}
+          aria-current={activeTab === 'ingredients' ? 'page' : undefined}
+        >
+          <ScanLine className="tab-button__icon" />
+          <span className="tab-button__label">Ingredients</span>
         </button>
 
       </nav>

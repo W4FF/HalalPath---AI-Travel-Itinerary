@@ -77,6 +77,7 @@ export async function requestAiPriceEstimate(request: {
       Accept: 'application/json',
     },
     body: JSON.stringify(request),
+    signal: AbortSignal.timeout(50_000),
   });
 
   const result: unknown = await response.json();
