@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './Itinerary.css';
 import { ArrowRight, ArrowRightLeft, Calendar, Clock, MapPin, Navigation, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
-import { Activity, DayPassPlan, Place } from '../types';
-import { api, GooglePlace, TransitRouteOption } from '../utils/apiService';
+import { Activity, DayPassPlan, Place, TransitRouteOption } from '../types';
+import { api, GooglePlace } from '../utils/apiService';
 import { requestAiPriceEstimate, AiPriceEstimate } from '../utils/aiService';
 import { addDaysToDate, formatTripDate, getDayNumberForDate, getTodayDateString, isDateString } from '../utils/itineraryDate';
 import ItineraryImport from './ItineraryImport';
@@ -359,6 +359,16 @@ export default function Itinerary({
     if (second.fareAmount !== undefined) return 1;
     return first.durationMinutes - second.durationMinutes;
   });
+  const fastestRouteOption = [...routeOptions].sort((first, second) =>
+    first.durationMinutes - second.durationMinutes
+    || (first.fareAmount ?? Number.MAX_SAFE_INTEGER) - (second.fareAmount ?? Number.MAX_SAFE_INTEGER),
+  )[0];
+  const cheapestRouteOption = [...routeOptions]
+    .filter((route) => route.fareAmount !== undefined)
+    .sort((first, second) =>
+      (first.fareAmount ?? 0) - (second.fareAmount ?? 0)
+      || first.durationMinutes - second.durationMinutes,
+    )[0];
 
   const findPlaceCoordinates = async (query: string, near: string, activityId: string) => {
     setIsFindingPlaceCoordinates(true);
@@ -435,6 +445,10 @@ export default function Itinerary({
         time: routeTime,
       });
       setRouteOptions(routes);
+      onUpdateActivity(activeActivity.id, { transportRouteOptions: routes });
+      setSelectedActivity((current) => current?.id === activeActivity.id
+        ? { ...current, transportRouteOptions: routes }
+        : current);
       if (routes.length === 0) setRouteError('No train or subway route was found for this time in the loaded transit data. Routes using buses or other transport are not shown.');
     } catch (error) {
       setRouteError(error instanceof Error ? error.message : 'OpenTripPlanner could not find routes.');
@@ -520,7 +534,7 @@ export default function Itinerary({
 
   const openActivityDetails = (activity: Activity) => {
     setSelectedActivity(activity);
-    setRouteOptions([]);
+    setRouteOptions(activity.transportRouteOptions ?? []);
     setRoutePlaceLookup(null);
     setSelectedRouteIndex(0);
     setRouteStatus('');
@@ -741,7 +755,11 @@ export default function Itinerary({
                           aria-pressed={selectedRouteIndex === index}
                           onClick={() => setSelectedRouteIndex(index)}
                         >
-                          <strong>{routePreference === 'fastest' ? `Fastest option ${index + 1}` : route.fareAmount !== undefined ? `Lowest-fare option ${index + 1}` : `Route option ${index + 1}`}</strong>
+                          <strong>
+                            {[route === fastestRouteOption ? 'Fastest' : '', route === cheapestRouteOption ? 'Cheapest' : '']
+                              .filter(Boolean)
+                              .join(' · ') || `Route option ${index + 1}`}
+                          </strong>
                           <span>{route.fareAmount !== undefined ? `¥${route.fareAmount.toLocaleString()}` : 'Fare not provided by transit data'}</span>
                           <span>{route.durationMinutes} min · {route.transfers} transfers</span>
                           <span className="itinerary__otp-route-steps">

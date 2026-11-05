@@ -42,29 +42,30 @@
 .budget-analysis__category-progress { @apply h-full rounded-full bg-emerald-600 transition-all; }
 .budget-analysis__estimate { @apply mt-2 text-[9px] text-slate-400; }
 .budget-analysis__helper { @apply text-[10px] leading-relaxed text-slate-500; }
+.budget-analysis__itinerary-link { @apply inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:text-emerald-900; }
+.budget-analysis__itinerary-costs { @apply overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm; }
+.budget-analysis__itinerary-cost { @apply border-b border-slate-100 px-4 py-3 last:border-0; }
+.budget-analysis__itinerary-cost-heading { @apply flex items-center justify-between gap-3 text-xs; }
+.budget-analysis__itinerary-cost-heading strong { @apply truncate text-slate-800; }
+.budget-analysis__itinerary-cost-heading span { @apply shrink-0 text-[9px] font-bold uppercase text-slate-400; }
+.budget-analysis__itinerary-cost-values { @apply mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500; }
 .budget-analysis__overspend { @apply flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-4 py-3 text-[10px] font-semibold text-amber-800; }
 .budget-analysis__overspend button { @apply font-bold underline; }
 .budget-analysis__route-card { @apply bg-white rounded-3xl p-5 shadow-sm border border-slate-100 space-y-3; }
+.budget-analysis__route-budget { @apply rounded-xl bg-emerald-50 px-3 py-2 text-[10px] font-bold text-emerald-800; }
+.budget-analysis__empty-copy { @apply rounded-2xl border border-dashed border-slate-200 bg-white p-5 text-center text-xs leading-relaxed text-slate-500; }
+.budget-analysis__route-plans { @apply grid grid-cols-1 gap-3; }
+.budget-analysis__route-plan { @apply flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4; }
+.budget-analysis__route-plan h4 { @apply text-xs font-bold text-slate-800; }
+.budget-analysis__route-plan p { @apply mt-1 text-[10px] font-bold text-emerald-800; }
+.budget-analysis__route-plan ul { @apply flex flex-col gap-2; }
+.budget-analysis__route-plan li { @apply flex flex-col gap-1 border-t border-slate-200 pt-2 text-[10px] text-slate-500; }
+.budget-analysis__route-plan li > strong { @apply text-slate-800; }
+.budget-analysis__route-plan button { @apply self-start rounded-xl bg-emerald-700 px-3 py-2 text-[10px] font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50; }
 .budget-analysis__field-label { @apply block text-[10px] font-bold text-slate-500 mb-1.5 uppercase tracking-wider; }
 .budget-analysis__input { @apply w-full min-w-0 border border-slate-200 rounded-xl p-3 text-xs font-semibold text-slate-700 outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600; }
-.budget-analysis__route-origin { @apply flex items-center gap-2; }
-.budget-analysis__location-button { @apply shrink-0 inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-3 py-3 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100; }
 .budget-analysis__form-icon { @apply w-4 h-4 shrink-0; }
-.budget-analysis__maps-link { @apply inline-flex items-center gap-2 text-[10px] font-bold text-emerald-700 hover:underline; }
-.budget-analysis__route-preferences { @apply grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1; }
-.budget-analysis__preference { @apply rounded-lg px-3 py-2 text-xs font-bold text-slate-500; }
-.budget-analysis__preference--active { @apply bg-white text-emerald-800 shadow-sm; }
-.budget-analysis__route-form { @apply border-t border-slate-100 pt-4 space-y-3; }
-.budget-analysis__route-form-title { @apply text-xs font-bold text-slate-700; }
 .budget-analysis__field-grid { @apply grid grid-cols-2 gap-3; }
-.budget-analysis__route-add { @apply inline-flex items-center gap-1 rounded-xl bg-emerald-700 px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-white hover:bg-emerald-800; }
-.budget-analysis__route-options { @apply border-t border-slate-100 pt-4 space-y-2; }
-.budget-analysis__route-option { @apply flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-3; }
-.budget-analysis__route-option > div { @apply flex grow flex-col gap-1; }
-.budget-analysis__route-option strong { @apply text-xs text-slate-700; }
-.budget-analysis__route-option span { @apply text-[10px] text-slate-500; }
-.budget-analysis__best-route { @apply inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-[9px] font-bold text-emerald-800; }
-.budget-analysis__remove-route { @apply p-1 text-slate-400 hover:text-rose-600; }
 .budget-analysis__form-error { @apply text-[10px] font-semibold text-rose-600; }
 .budget-analysis__add-button { @apply inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-800 text-xs font-bold; }
 .budget-analysis__add-icon { @apply w-4 h-4; }
@@ -93,7 +94,5 @@
 
 @media (max-width: 480px) {
   .budget-analysis__content { @apply px-3; }
-  .budget-analysis__route-origin { @apply flex-col items-stretch; }
-  .budget-analysis__location-button { @apply justify-center; }
   .budget-analysis__averages { @apply flex-col; }
 }

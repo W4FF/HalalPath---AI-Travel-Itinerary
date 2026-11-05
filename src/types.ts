@@ -60,7 +60,22 @@ export interface Activity {
     to: string;
     durationMinutes: number;
   }>;
+  transportRouteOptions?: TransitRouteOption[];
   transportEstimateSource?: 'demo' | 'manual' | 'otp';
+}
+
+export interface TransitRouteOption {
+  durationMinutes: number;
+  distanceKm: number;
+  fareAmount?: number;
+  mode: string;
+  transfers: number;
+  steps: Array<{
+    line: string;
+    from: string;
+    to: string;
+    durationMinutes: number;
+  }>;
 }
 
 export interface Expense {

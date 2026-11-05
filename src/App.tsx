@@ -8,6 +8,7 @@ import { logError, safeSync } from './utils/errorHandler';
 import { getCurrentUser, signOut } from './utils/authService';
 import { getTodayDateString, isDateString } from './utils/itineraryDate';
 import { addDaysToDate } from './utils/itineraryDate';
+import { OptimizedRouteLeg } from './utils/routeOptimizer';
 
 // Components
 import AuthScreen from './components/AuthScreen';
@@ -79,6 +80,34 @@ function isActivity(value: unknown): value is Activity {
         && typeof step.durationMinutes === 'number'
         && Number.isFinite(step.durationMinutes)
         && step.durationMinutes >= 0
+      )
+    ))
+    && (activity.transportRouteOptions === undefined || (
+      Array.isArray(activity.transportRouteOptions)
+      && activity.transportRouteOptions.every((route) =>
+        typeof route.durationMinutes === 'number'
+        && Number.isFinite(route.durationMinutes)
+        && route.durationMinutes >= 0
+        && typeof route.distanceKm === 'number'
+        && Number.isFinite(route.distanceKm)
+        && route.distanceKm >= 0
+        && (route.fareAmount === undefined || (
+          typeof route.fareAmount === 'number'
+          && Number.isFinite(route.fareAmount)
+          && route.fareAmount >= 0
+        ))
+        && typeof route.mode === 'string'
+        && Number.isInteger(route.transfers)
+        && route.transfers >= 0
+        && Array.isArray(route.steps)
+        && route.steps.every((step) =>
+          typeof step.line === 'string'
+          && typeof step.from === 'string'
+          && typeof step.to === 'string'
+          && typeof step.durationMinutes === 'number'
+          && Number.isFinite(step.durationMinutes)
+          && step.durationMinutes >= 0
+        )
       )
     ))
     && (activity.transportEstimateSource === undefined || ['demo', 'manual', 'otp'].includes(String(activity.transportEstimateSource)));
@@ -454,6 +483,25 @@ export default function App() {
       <BudgetAnalysis
         onBack={() => setSubScreen(null)}
         onOpenAlternatives={() => setSubScreen('alternatives')}
+        onOpenItinerary={() => {
+          setSubScreen(null);
+          setActiveTab('itinerary');
+        }}
+        onApplyRoutePlan={(legs: OptimizedRouteLeg[]) => {
+          const routesByActivity = new Map(legs.map((leg) => [leg.activityId, leg.route]));
+          setItinerary((current) => current.map((activity) => {
+            const route = routesByActivity.get(activity.id);
+            return route ? {
+              ...activity,
+              transportDistanceKm: route.distanceKm,
+              transportFare: route.fareAmount,
+              transportDurationMinutes: route.durationMinutes,
+              transportMode: route.mode,
+              transportRouteSteps: route.steps,
+              transportEstimateSource: 'otp',
+            } : activity;
+          }));
+        }}
         itinerary={itinerary}
         expenses={expenses}
         budgetPlan={budgetPlan}
