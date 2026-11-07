@@ -84,6 +84,8 @@ export interface Expense {
   category: BudgetCategory;
   amount: number;
   time: string;
+  date?: string;
+  activityId?: string;
   receiptImage?: string;
 }
 
@@ -91,13 +93,10 @@ export type BudgetCategory = 'Food' | 'Public transport' | 'Shopping' | 'Entry t
 
 export type BudgetPlan = Record<BudgetCategory, number>;
 
-export interface DayPassPlan {
+export interface TransitOrigin {
   name: string;
-  price: string;
-  area: string;
-  startLocation?: string;
-  startLatitude?: number;
-  startLongitude?: number;
+  latitude?: number;
+  longitude?: number;
 }
 
 export interface ChatMessage {

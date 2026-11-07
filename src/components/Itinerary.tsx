@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './Itinerary.css';
 import { ArrowRight, ArrowRightLeft, Calendar, Clock, MapPin, Navigation, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
-import { Activity, DayPassPlan, Place, TransitRouteOption } from '../types';
+import { Activity, Place, TransitOrigin, TransitRouteOption } from '../types';
 import { api, GooglePlace } from '../utils/apiService';
 import { requestAiPriceEstimate, AiPriceEstimate } from '../utils/aiService';
 import { addDaysToDate, formatTripDate, getDayNumberForDate, getTodayDateString, isDateString } from '../utils/itineraryDate';
@@ -36,8 +36,8 @@ interface ItineraryProps {
       longitude?: number;
     },
   ) => void;
-  dayPassPlans: Record<number, DayPassPlan>;
-  onUpdateDayPass: (day: number, plan: DayPassPlan) => void;
+  transitOrigins: Record<number, TransitOrigin>;
+  onUpdateTransitOrigin: (day: number, origin: TransitOrigin) => void;
   onOpenBudgetAnalysis: () => void;
   onOpenAlternatives: () => void;
   onOpenAiConsultant: () => void;
@@ -68,30 +68,23 @@ export default function Itinerary({
   onDeleteActivity,
   onUpdateActivity,
   onUpdateTransport,
-  dayPassPlans,
-  onUpdateDayPass,
+  transitOrigins,
+  onUpdateTransitOrigin,
   onOpenBudgetAnalysis,
   onOpenAlternatives,
   onOpenAiConsultant,
   onOpenShareModal,
 }: ItineraryProps) {
   const dayActivities = itinerary.filter((activity) => (activity.dayNumber ?? 1) === selectedDay);
-  const dayTransportFare = dayActivities.reduce((sum, activity) => sum + (activity.transportFare ?? 0), 0);
-  const dayTransportDistance = dayActivities.reduce((sum, activity) => sum + (activity.transportDistanceKm ?? 0), 0);
-  const hasUnpricedOtpRoute = dayActivities.some(
-    (activity) => activity.transportEstimateSource === 'otp' && activity.transportFare === undefined,
+  const dayTransportFare = dayActivities.reduce(
+    (sum, activity) => sum + (activity.transportFare ?? (activity.category === 'Transit' ? activity.costAmount : 0)),
+    0,
   );
-  const currentDayPass = dayPassPlans[selectedDay] ?? { name: '', price: '', area: '', startLocation: '' };
-  const { name: dayPassName, price: dayPassPrice, area: dayPassArea } = currentDayPass;
-  const updateDayPass = (updates: Partial<DayPassPlan>) => {
-    onUpdateDayPass(selectedDay, { ...currentDayPass, ...updates });
+  const dayTransportDistance = dayActivities.reduce((sum, activity) => sum + (activity.transportDistanceKm ?? 0), 0);
+  const currentTransitOrigin = transitOrigins[selectedDay] ?? { name: '' };
+  const updateTransitOrigin = (updates: Partial<TransitOrigin>) => {
+    onUpdateTransitOrigin(selectedDay, { ...currentTransitOrigin, ...updates });
   };
-  const numericDayPassPrice = Number(dayPassPrice);
-  const hasDayPassPrice = dayPassPrice !== '' && Number.isFinite(numericDayPassPrice) && numericDayPassPrice >= 0;
-  const dayPassSearchArea = dayPassArea.trim()
-    || dayActivities.find((activity) => activity.locationName)?.locationName
-    || 'Japan';
-  const dayPassSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(`${dayPassSearchArea} public transport day pass official`)}`;
   const budgetPercent = budgetTotal > 0 ? Math.min(100, Math.round((budgetSpent / budgetTotal) * 100)) : 0;
   const budgetRemaining = Math.max(0, budgetTotal - budgetSpent);
   const [swappedLunch, setSwappedLunch] = useState(false);
@@ -146,7 +139,7 @@ export default function Itinerary({
     : undefined;
   const activeTransitOrigin = activeActivityIndex > 0
     ? previousTransitActivity?.locationName || previousTransitActivity?.title || ''
-    : currentDayPass.startLocation?.trim() || '';
+    : currentTransitOrigin.name.trim();
 
   useEffect(() => {
     priceEstimateRequestId.current += 1;
@@ -406,8 +399,8 @@ export default function Itinerary({
       ? previousTransitActivity.latitude !== undefined && previousTransitActivity.longitude !== undefined
         ? { latitude: previousTransitActivity.latitude, longitude: previousTransitActivity.longitude }
         : undefined
-      : currentDayPass.startLatitude !== undefined && currentDayPass.startLongitude !== undefined
-        ? { latitude: currentDayPass.startLatitude, longitude: currentDayPass.startLongitude }
+      : currentTransitOrigin.latitude !== undefined && currentTransitOrigin.longitude !== undefined
+        ? { latitude: currentTransitOrigin.latitude, longitude: currentTransitOrigin.longitude }
         : undefined;
 
     if (!from) {
@@ -417,8 +410,8 @@ export default function Itinerary({
           previousTransitActivity.locationName || 'Japan',
           previousTransitActivity.id,
         );
-      } else if (currentDayPass.startLocation?.trim()) {
-        await findPlaceCoordinates(currentDayPass.startLocation.trim(), currentDayPass.area || 'Japan', ROUTE_ORIGIN_ID);
+      } else if (currentTransitOrigin.name.trim()) {
+        await findPlaceCoordinates(currentTransitOrigin.name.trim(), 'Japan', ROUTE_ORIGIN_ID);
       } else {
         setRouteError('Enter your starting station or place, or use GPS to set your current location.');
       }
@@ -472,10 +465,10 @@ export default function Itinerary({
   };
 
   const selectRouteOrigin = (place: GooglePlace) => {
-    updateDayPass({
-      startLocation: place.displayName?.text || place.formattedAddress || currentDayPass.startLocation,
-      startLatitude: place.location?.latitude,
-      startLongitude: place.location?.longitude,
+    updateTransitOrigin({
+      name: place.displayName?.text || place.formattedAddress || currentTransitOrigin.name,
+      latitude: place.location?.latitude,
+      longitude: place.location?.longitude,
     });
     setRoutePlaceLookup(null);
     setRouteError('');
@@ -498,10 +491,10 @@ export default function Itinerary({
     setRouteError('');
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        updateDayPass({
-          startLocation: 'Current location',
-          startLatitude: position.coords.latitude,
-          startLongitude: position.coords.longitude,
+        updateTransitOrigin({
+          name: 'Current location',
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
         });
         setLocationStatus(`GPS location set (about ${Math.round(position.coords.accuracy)} m accuracy).`);
         setIsLocatingOrigin(false);
@@ -661,29 +654,29 @@ export default function Itinerary({
                       <label>
                         Starting station or place
                         <input
-                          value={currentDayPass.startLocation ?? ''}
-                          onChange={(event) => updateDayPass({
-                            startLocation: event.target.value,
-                            startLatitude: undefined,
-                            startLongitude: undefined,
+                          value={currentTransitOrigin.name}
+                          onChange={(event) => updateTransitOrigin({
+                            name: event.target.value,
+                            latitude: undefined,
+                            longitude: undefined,
                           })}
                           placeholder="e.g. Osaka-Umeda Station or hotel name"
                         />
                       </label>
                     )}
                     {activeActivityIndex === 0 && (
-                      <p className="itinerary__day-pass-note">
+                      <p className="itinerary__route-note">
                         Enter your starting station or hotel, or use GPS. We’ll match it on Google Maps—no coordinates needed.
                       </p>
                     )}
                     {activeActivityIndex > 0 && (
-                      <p className="itinerary__day-pass-note">
+                      <p className="itinerary__route-note">
                         We’ll route from the previous stop. If it’s not on the map yet, we’ll ask you to choose its match.
                       </p>
                     )}
                     {routePlaceLookup && (
                       <div className="itinerary__place-results" role="listbox" aria-label="Google Maps place matches">
-                        <p className="itinerary__day-pass-note">Choose the correct place to continue:</p>
+                        <p className="itinerary__route-note">Choose the correct place to continue:</p>
                         {routePlaceLookup.places.map((place) => (
                           <button
                             key={place.id}
@@ -717,7 +710,7 @@ export default function Itinerary({
                       >
                         {isLocatingOrigin ? 'Getting location…' : 'Use current location'}
                       </button>
-                      {locationStatus && <p className="itinerary__day-pass-note" role="status">{locationStatus}</p>}
+                      {locationStatus && <p className="itinerary__route-note" role="status">{locationStatus}</p>}
                     </>
                   )}
                   <div className="itinerary__transit-leg-fields">
@@ -743,8 +736,8 @@ export default function Itinerary({
                   <button type="button" onClick={() => void findOtpRoutes()} disabled={isFindingRoutes || isFindingPlaceCoordinates}>
                     {isFindingRoutes ? 'Finding train routes…' : isFindingPlaceCoordinates ? 'Finding place…' : 'Find train/subway route'}
                   </button>
-                  {routeError && <p className="itinerary__day-pass-note" role="alert">{routeError}</p>}
-                  {routeStatus && <p className="itinerary__day-pass-note" role="status">{routeStatus}</p>}
+                  {routeError && <p className="itinerary__route-note" role="alert">{routeError}</p>}
+                  {routeStatus && <p className="itinerary__route-note" role="status">{routeStatus}</p>}
                   {orderedRouteOptions.length > 0 && (
                     <div className="itinerary__otp-route-list" role="group" aria-label="OpenTripPlanner route options">
                       {orderedRouteOptions.map((route, index) => (
@@ -772,7 +765,7 @@ export default function Itinerary({
                           </span>
                         </button>
                       ))}
-                      <button type="button" onClick={applyOtpRoute}>Use selected route in budget</button>
+                      <button type="button" onClick={applyOtpRoute}>Save selected route to itinerary</button>
                     </div>
                   )}
                   {orderedRouteOptions.length === 0 && activeActivity.transportRouteSteps?.length ? (
@@ -802,46 +795,6 @@ export default function Itinerary({
                   </div>
                 </section>
 
-                <section className="itinerary__detail-day-pass">
-                  <div className="itinerary__detail-transit-heading">
-                    <div>
-                      <h3>Day pass comparison · Day {selectedDay}</h3>
-                      <p>
-                        Today’s estimated transit total: ¥{dayTransportFare.toLocaleString()}
-                        {hasUnpricedOtpRoute ? ' (partial; some OTP fares are missing)' : ''}
-                      </p>
-                    </div>
-                    <a href={dayPassSearchUrl} target="_blank" rel="noreferrer">
-                      Find local passes <Navigation className="itinerary__small-icon" />
-                    </a>
-                  </div>
-                  <div className="itinerary__day-pass-fields">
-                    <label>
-                      Area / city
-                      <input value={dayPassArea} onChange={(event) => updateDayPass({ area: event.target.value })} placeholder={dayPassSearchArea} />
-                    </label>
-                    <label>
-                      Pass name
-                      <input value={dayPassName} onChange={(event) => updateDayPass({ name: event.target.value })} placeholder="e.g. City subway day pass" />
-                    </label>
-                    <label>
-                      Pass price (¥)
-                      <input type="number" min="0" step="1" value={dayPassPrice} onChange={(event) => updateDayPass({ price: event.target.value })} placeholder="Enter local price" />
-                    </label>
-                  </div>
-                  {hasDayPassPrice && dayTransportFare > 0 && !hasUnpricedOtpRoute && (
-                    <p className={`itinerary__day-pass-result ${numericDayPassPrice < dayTransportFare ? 'itinerary__day-pass-result--save' : ''}`}>
-                      {numericDayPassPrice < dayTransportFare
-                        ? `${dayPassName.trim() || 'This pass'} could save ¥${(dayTransportFare - numericDayPassPrice).toLocaleString()} versus individual fares.`
-                        : numericDayPassPrice > dayTransportFare
-                          ? `Pay-as-you-go is ¥${(numericDayPassPrice - dayTransportFare).toLocaleString()} cheaper.`
-                          : 'The pass and individual fare estimates are the same.'}
-                      {' '}Confirm current price and coverage with the operator.
-                    </p>
-                  )}
-                  {hasUnpricedOtpRoute && <p className="itinerary__day-pass-note">Some OTP routes have no fare in the imported feed. Add those fares manually before comparing a day pass.</p>}
-                  {!hasUnpricedOtpRoute && dayTransportFare === 0 && <p className="itinerary__day-pass-note">Add fare estimates for this day to compare with a pass. Availability and prices vary by city.</p>}
-                </section>
               </>
             )}
           </section>

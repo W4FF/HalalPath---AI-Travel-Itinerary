@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Activity, BudgetCategory, BudgetPlan, Expense } from '../types';
 import { logError } from '../utils/errorHandler';
+import { deriveItineraryBudget } from '../utils/budgetPlanning';
 import { optimizeItineraryRoutes, OptimizedRoutePlan } from '../utils/routeOptimizer';
 
 interface BudgetAnalysisProps {
@@ -36,6 +37,11 @@ const CATEGORY_ICONS: Record<BudgetCategory, string> = {
   Shopping: '🛍️',
   'Entry ticket': '🎫',
 };
+
+function getLocalDateInputValue(date = new Date()): string {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 10);
+}
 
 function compressReceipt(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -85,38 +91,26 @@ export default function BudgetAnalysis({
   const [expenseTitle, setExpenseTitle] = useState('');
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseCategory, setExpenseCategory] = useState<BudgetCategory>('Food');
+  const [expenseDate, setExpenseDate] = useState(() => getLocalDateInputValue());
+  const [expenseActivityId, setExpenseActivityId] = useState('');
   const [receiptImage, setReceiptImage] = useState('');
   const [receiptError, setReceiptError] = useState('');
   const [expenseError, setExpenseError] = useState('');
 
-  const totalBudget = CATEGORIES.reduce((sum, category) => sum + budgetPlan[category], 0);
   const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
+
+  const categoryBudgets = useMemo(
+    () => deriveItineraryBudget(itinerary, budgetPlan.Shopping),
+    [itinerary, budgetPlan.Shopping],
+  );
+  const totalBudget = CATEGORIES.reduce((sum, category) => sum + categoryBudgets[category], 0);
   const remaining = totalBudget - totalSpent;
   const spentPercent = totalBudget > 0
     ? Math.min(100, Math.round((totalSpent / totalBudget) * 100))
     : totalSpent > 0 ? 100 : 0;
-
-  const plannedEstimates = useMemo(() => {
-    const estimates: Record<BudgetCategory, number> = {
-      Food: 0,
-      'Public transport': 0,
-      Shopping: 0,
-      'Entry ticket': 0,
-    };
-    itinerary.forEach((activity) => {
-      if (activity.category === 'Dining' || activity.category === 'Halal Food') {
-        estimates.Food += activity.costAmount;
-      } else if (activity.category === 'Sightseeing' || activity.category === 'Prayer') {
-        estimates['Entry ticket'] += activity.costAmount;
-      }
-      estimates['Public transport'] += activity.transportFare ?? 0;
-      if (activity.category === 'Transit') {
-        estimates['Public transport'] += activity.costAmount;
-      }
-    });
-    return estimates;
-  }, [itinerary]);
-  const itineraryEstimateTotal = CATEGORIES.reduce((sum, category) => sum + plannedEstimates[category], 0);
+  const itineraryEstimateTotal = categoryBudgets.Food
+    + categoryBudgets['Public transport']
+    + categoryBudgets['Entry ticket'];
 
   const categorySpending = useMemo(() => {
     const totals: Record<BudgetCategory, number> = {
@@ -131,12 +125,28 @@ export default function BudgetAnalysis({
     return totals;
   }, [expenses]);
 
+  const dailySpending = useMemo(() => {
+    const totals = new Map<string, Record<BudgetCategory, number>>();
+    expenses.forEach((expense) => {
+      if (!expense.date) return;
+      const dailyTotal = totals.get(expense.date) ?? {
+        Food: 0,
+        'Public transport': 0,
+        Shopping: 0,
+        'Entry ticket': 0,
+      };
+      dailyTotal[expense.category] += expense.amount;
+      totals.set(expense.date, dailyTotal);
+    });
+    return [...totals.entries()].sort(([first], [second]) => second.localeCompare(first));
+  }, [expenses]);
+
   const routeOptimization = useMemo(
     () => optimizeItineraryRoutes(
       itinerary,
-      Math.max(0, budgetPlan['Public transport'] - categorySpending['Public transport']),
+      Math.max(0, categoryBudgets['Public transport'] - categorySpending['Public transport']),
     ),
-    [itinerary, budgetPlan, categorySpending],
+    [itinerary, categoryBudgets['Public transport'], categorySpending],
   );
   const missingRouteOptionsCount = routeOptimization.missingRouteOptionsCount;
   const itineraryCostRows = itinerary.map((activity) => {
@@ -151,8 +161,13 @@ export default function BudgetAnalysis({
     return {
       activity,
       category,
-      plannedCost: activity.category === 'Transit' ? activity.costAmount : category ? activity.costAmount : 0,
-      transportFare: activity.transportFare ?? 0,
+      plannedCost: activity.category === 'Transit'
+        ? activity.transportFare ?? activity.costAmount
+        : category ? activity.costAmount : 0,
+      transportFare: activity.category === 'Transit' ? 0 : activity.transportFare ?? 0,
+      actualSpent: expenses
+        .filter((expense) => expense.activityId === activity.id)
+        .reduce((sum, expense) => sum + expense.amount, 0),
     };
   });
 
@@ -188,12 +203,16 @@ export default function BudgetAnalysis({
       title: expenseTitle.trim(),
       category: expenseCategory,
       amount,
-      time: new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
+      time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+      date: expenseDate,
+      ...(expenseActivityId ? { activityId: expenseActivityId } : {}),
       ...(receiptImage ? { receiptImage } : {}),
     });
     setExpenseTitle('');
     setExpenseAmount('');
     setExpenseCategory('Food');
+    setExpenseDate(getLocalDateInputValue());
+    setExpenseActivityId('');
     setReceiptImage('');
     setExpenseError('');
     setReceiptError('');
@@ -240,41 +259,49 @@ export default function BudgetAnalysis({
             <div className="budget-analysis__average-item"><span className="budget-analysis__remaining-dot" />{expenses.length} expense{expenses.length === 1 ? '' : 's'}</div>
           </div>
           <p className="budget-analysis__itinerary-total">
-            Planned itinerary estimate: ¥{itineraryEstimateTotal.toLocaleString()}
+            Itinerary-linked plan: ¥{itineraryEstimateTotal.toLocaleString()}
+            {' '}· Shopping allowance: ¥{budgetPlan.Shopping.toLocaleString()}
           </p>
         </section>
 
         <section className="budget-analysis__section">
           <div className="budget-analysis__section-heading">
             <h3 className="budget-analysis__section-title">Plan by category</h3>
-            <span className="budget-analysis__period">Edit trip limits</span>
+            <span className="budget-analysis__period">Only shopping is editable</span>
           </div>
           <div className="budget-analysis__category-list">
             {CATEGORIES.map((category) => {
-              const categoryRemaining = budgetPlan[category] - categorySpending[category];
-              const progress = budgetPlan[category] > 0
-                ? Math.min(100, Math.round(categorySpending[category] / budgetPlan[category] * 100))
+              const categoryBudget = categoryBudgets[category];
+              const categoryRemaining = categoryBudget - categorySpending[category];
+              const progress = categoryBudget > 0
+                ? Math.min(100, Math.round(categorySpending[category] / categoryBudget * 100))
                 : 0;
               return (
                 <article className="budget-analysis__category-card" key={category}>
                   <div className="budget-analysis__category-heading">
                     <span className="budget-analysis__category-name"><span>{CATEGORY_ICONS[category]}</span>{category}</span>
-                    <label className="budget-analysis__limit-input">
-                      ¥
-                      <input
-                        type="number"
-                        min="0"
-                        step="100"
-                        aria-label={`${category} budget`}
-                        value={budgetPlan[category]}
-                        onChange={(event) => {
-                          const value = Number(event.target.value);
-                          if (Number.isFinite(value) && value >= 0) {
-                            onBudgetPlanChange({ ...budgetPlan, [category]: value });
-                          }
-                        }}
-                      />
-                    </label>
+                    {category === 'Shopping' ? (
+                      <label className="budget-analysis__limit-input">
+                        ¥
+                        <input
+                          type="number"
+                          min="0"
+                          step="100"
+                          aria-label="Shopping budget"
+                          value={budgetPlan.Shopping}
+                          onChange={(event) => {
+                            const value = Number(event.target.value);
+                            if (Number.isFinite(value) && value >= 0) {
+                              onBudgetPlanChange({ ...budgetPlan, Shopping: value });
+                            }
+                          }}
+                        />
+                      </label>
+                    ) : (
+                      <span className="budget-analysis__linked-budget">
+                        ¥{categoryBudget.toLocaleString()} · itinerary
+                      </span>
+                    )}
                   </div>
                   <div className="budget-analysis__category-summary">
                     <span>Spent ¥{categorySpending[category].toLocaleString()}</span>
@@ -285,16 +312,48 @@ export default function BudgetAnalysis({
                   <div className="budget-analysis__category-track">
                     <div className="budget-analysis__category-progress" style={{ width: `${progress}%` }} />
                   </div>
-                  <p className="budget-analysis__estimate">Itinerary estimate: ¥{plannedEstimates[category].toLocaleString()}</p>
+                  <p className="budget-analysis__estimate">
+                    {category === 'Shopping'
+                      ? 'Set your own shopping allowance.'
+                      : 'Linked to itinerary costs; updates when itinerary estimates change.'}
+                  </p>
                 </article>
               );
             })}
           </div>
-          <p className="budget-analysis__helper">Itinerary totals include imported and AI planning estimates; these are not verified venue prices. Only logged expenses count as spent.</p>
-          {categorySpending.Food > budgetPlan.Food && (
+          <p className="budget-analysis__helper">Food, transit and entry-ticket budgets follow saved itinerary estimates; these are planning estimates, not verified prices. Only logged expenses count as spent.</p>
+          {categorySpending.Food > categoryBudgets.Food && (
             <div className="budget-analysis__overspend">
               <p>Your food spending is over its planned limit.</p>
               <button type="button" onClick={onOpenAlternatives}>See lower-cost alternatives</button>
+            </div>
+          )}
+        </section>
+
+        <section className="budget-analysis__section">
+          <div className="budget-analysis__section-heading">
+            <h3 className="budget-analysis__section-title">Daily spending</h3>
+          </div>
+          {dailySpending.length === 0 ? (
+            <p className="budget-analysis__empty-copy">Add expenses with a date to compare actual spending by day.</p>
+          ) : (
+            <div className="budget-analysis__daily-spending">
+              {dailySpending.map(([date, totals]) => {
+                const dailyTotal = CATEGORIES.reduce((sum, category) => sum + totals[category], 0);
+                return (
+                  <article className="budget-analysis__daily-card" key={date}>
+                    <div className="budget-analysis__itinerary-cost-heading">
+                      <strong>{new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</strong>
+                      <span>¥{dailyTotal.toLocaleString()}</span>
+                    </div>
+                    <div className="budget-analysis__itinerary-cost-values">
+                      {CATEGORIES.filter((category) => totals[category] > 0).map((category) => (
+                        <span key={category}>{category}: ¥{totals[category].toLocaleString()}</span>
+                      ))}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
@@ -314,7 +373,7 @@ export default function BudgetAnalysis({
             </div>
           ) : (
             <div className="budget-analysis__itinerary-costs">
-              {itineraryCostRows.map(({ activity, category, plannedCost, transportFare }) => (
+              {itineraryCostRows.map(({ activity, category, plannedCost, transportFare, actualSpent }) => (
                 <article className="budget-analysis__itinerary-cost" key={activity.id}>
                   <div className="budget-analysis__itinerary-cost-heading">
                     <strong>{activity.title}</strong>
@@ -323,6 +382,7 @@ export default function BudgetAnalysis({
                   <div className="budget-analysis__itinerary-cost-values">
                     {category && <span>{category}: ¥{plannedCost.toLocaleString()}</span>}
                     {transportFare > 0 && <span>Transit: ¥{transportFare.toLocaleString()}</span>}
+                    {actualSpent > 0 && <span>Logged: ¥{actualSpent.toLocaleString()}</span>}
                     {!category && transportFare === 0 && <span>No budget estimate saved</span>}
                   </div>
                 </article>
@@ -337,10 +397,10 @@ export default function BudgetAnalysis({
           </div>
           <div className="budget-analysis__route-card">
             <p className="budget-analysis__helper">
-              Uses real train/subway choices saved from your itinerary. Cheapest minimizes total fare; the knapsack optimizer finds the quickest route combination within your remaining public-transport budget.
+              OTP supplies real train/subway choices. Dijkstra finds the fastest complete combination of priced options; knapsack selects the fastest affordable combination.
             </p>
             <p className="budget-analysis__route-budget">
-              Available route budget: ¥{Math.max(0, budgetPlan['Public transport'] - categorySpending['Public transport']).toLocaleString()}
+              Available route budget: ¥{Math.max(0, categoryBudgets['Public transport'] - categorySpending['Public transport']).toLocaleString()}
               {' '}· Itinerary and logged transit costs update this tracker.
             </p>
             {routeOptimization.availableLegCount === 0 ? (
@@ -362,6 +422,12 @@ export default function BudgetAnalysis({
                 {!routeOptimization.complete && (
                   <p className="budget-analysis__helper" role="status">
                     Apply a route plan after every itinerary stop has a priced live route.
+                  </p>
+                )}
+                {routeOptimization.fastestOverall && (
+                  <p className="budget-analysis__route-budget">
+                    Dijkstra fastest without a budget cap: ¥{routeOptimization.fastestOverall.totalFare.toLocaleString()} · {routeOptimization.fastestOverall.totalMinutes} min.
+                    {' '}The knapsack plan below trades time for fare to stay within budget.
                   </p>
                 )}
                 <div className="budget-analysis__route-plans">
@@ -453,7 +519,15 @@ export default function BudgetAnalysis({
                       <span className="budget-analysis__expense-name">{expense.title}</span>
                       <span className="budget-analysis__expense-amount">¥{expense.amount.toLocaleString()}</span>
                     </div>
-                    <span className="budget-analysis__expense-meta">{expense.category} · {expense.time}{expense.receiptImage ? ' · Receipt attached' : ''}</span>
+                    <span className="budget-analysis__expense-meta">
+                      {expense.category} · {expense.date
+                        ? `${new Date(`${expense.date}T00:00:00`).toLocaleDateString()} · ${expense.time}`
+                        : expense.time}
+                      {expense.activityId && itinerary.find((activity) => activity.id === expense.activityId)
+                        ? ` · ${itinerary.find((activity) => activity.id === expense.activityId)?.title}`
+                        : ''}
+                      {expense.receiptImage ? ' · Receipt attached' : ''}
+                    </span>
                   </div>
                   {expense.receiptImage && <img className="budget-analysis__receipt-thumb" src={expense.receiptImage} alt={`Receipt for ${expense.title}`} />}
                   <button type="button" aria-label={`Delete ${expense.title}`} className="budget-analysis__delete-expense" onClick={() => onDeleteExpense(expense.id)}><Trash2 className="budget-analysis__form-icon" /></button>
@@ -485,6 +559,17 @@ export default function BudgetAnalysis({
                 </select>
               </div>
             </div>
+            <label className="budget-analysis__field-label" htmlFor="expense-date">Expense date</label>
+            <input id="expense-date" className="budget-analysis__input" type="date" value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} required />
+            <label className="budget-analysis__field-label" htmlFor="expense-activity">Link to itinerary stop (optional)</label>
+            <select id="expense-activity" className="budget-analysis__input" value={expenseActivityId} onChange={(event) => setExpenseActivityId(event.target.value)}>
+              <option value="">Not linked to a stop</option>
+              {itinerary.map((activity) => (
+                <option key={activity.id} value={activity.id}>
+                  Day {activity.dayNumber ?? 1} · {activity.title}
+                </option>
+              ))}
+            </select>
             <label className="budget-analysis__receipt-label">
               <Camera className="budget-analysis__form-icon" /> Take or attach receipt photo
               <input type="file" accept="image/*" capture="environment" onChange={handleReceiptChange} />

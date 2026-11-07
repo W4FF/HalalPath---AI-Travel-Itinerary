@@ -37,6 +37,7 @@
 .budget-analysis__category-name { @apply flex items-center gap-2 text-xs font-bold text-slate-700; }
 .budget-analysis__limit-input { @apply flex items-center rounded-lg border border-slate-200 px-2 text-xs font-bold text-slate-500; }
 .budget-analysis__limit-input input { @apply w-24 border-0 bg-transparent py-1.5 text-right text-xs font-bold text-slate-700 outline-none; }
+.budget-analysis__linked-budget { @apply whitespace-nowrap text-[10px] font-bold text-emerald-800; }
 .budget-analysis__category-summary { @apply flex justify-between mt-3 text-[10px] font-semibold text-slate-500; }
 .budget-analysis__category-track { @apply w-full mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100; }
 .budget-analysis__category-progress { @apply h-full rounded-full bg-emerald-600 transition-all; }
@@ -49,6 +50,8 @@
 .budget-analysis__itinerary-cost-heading strong { @apply truncate text-slate-800; }
 .budget-analysis__itinerary-cost-heading span { @apply shrink-0 text-[9px] font-bold uppercase text-slate-400; }
 .budget-analysis__itinerary-cost-values { @apply mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500; }
+.budget-analysis__daily-spending { @apply grid grid-cols-1 gap-2 sm:grid-cols-2; }
+.budget-analysis__daily-card { @apply rounded-2xl border border-slate-100 bg-white px-4 py-3 shadow-sm; }
 .budget-analysis__overspend { @apply flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-4 py-3 text-[10px] font-semibold text-amber-800; }
 .budget-analysis__overspend button { @apply font-bold underline; }
 .budget-analysis__route-card { @apply bg-white rounded-3xl p-5 shadow-sm border border-slate-100 space-y-3; }
