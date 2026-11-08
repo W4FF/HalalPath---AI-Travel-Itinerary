@@ -1,16 +1,53 @@
 import { useEffect, useRef, useState } from 'react';
-import { LogOut, UserRound } from 'lucide-react';
+import { Camera, LogOut, Trash2, UserRound } from 'lucide-react';
 import { AuthUser } from '../types/auth';
+import { updateAvatar } from '../utils/authService';
 import './ProfileMenu.css';
 
 interface ProfileMenuProps {
   user: AuthUser;
+  onUserUpdated: (user: AuthUser) => void;
   onSignOut: () => void;
 }
 
-export default function ProfileMenu({ user, onSignOut }: ProfileMenuProps) {
+const MAX_SOURCE_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_AVATAR_DATA_URL_BYTES = 512 * 1024;
+
+async function compressAvatar(file: File): Promise<string> {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    throw new Error('Choose a JPEG, PNG, or WebP image.');
+  }
+  if (file.size > MAX_SOURCE_IMAGE_BYTES) {
+    throw new Error('Choose an image smaller than 10 MB.');
+  }
+
+  const image = await createImageBitmap(file);
+  try {
+    const maxSide = 512;
+    const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Image processing is unavailable in this browser.');
+
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.82, 0.7, 0.58, 0.46]) {
+      const avatar = canvas.toDataURL('image/jpeg', quality);
+      if (new Blob([avatar]).size <= MAX_AVATAR_DATA_URL_BYTES) return avatar;
+    }
+    throw new Error('This image could not be compressed enough. Choose a smaller image.');
+  } finally {
+    image.close();
+  }
+}
+
+export default function ProfileMenu({ user, onUserUpdated, onSignOut }: ProfileMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [error, setError] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
+  const uploadRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -30,6 +67,34 @@ export default function ProfileMenu({ user, onSignOut }: ProfileMenuProps) {
     };
   }, [isOpen]);
 
+  const handleAvatarChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setError('');
+    setIsUploading(true);
+    try {
+      onUserUpdated(await updateAvatar(await compressAvatar(file)));
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : 'The profile photo could not be saved.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setError('');
+    setIsUploading(true);
+    try {
+      onUserUpdated(await updateAvatar(null));
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : 'The profile photo could not be removed.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
   return (
     <div className="profile-menu" ref={menuRef}>
       <button
@@ -39,17 +104,51 @@ export default function ProfileMenu({ user, onSignOut }: ProfileMenuProps) {
         aria-expanded={isOpen}
         onClick={() => setIsOpen((open) => !open)}
       >
-        <UserRound className="app-icon" />
+        {user.avatarDataUrl
+          ? <img className="profile-menu__trigger-image" src={user.avatarDataUrl} alt="" />
+          : <UserRound className="app-icon" />}
       </button>
       {isOpen && (
         <div className="profile-menu__panel">
           <div className="profile-menu__identity">
-            <span className="profile-menu__avatar">{user.username.slice(0, 1).toUpperCase()}</span>
+            <span className="profile-menu__avatar">
+              {user.avatarDataUrl
+                ? <img src={user.avatarDataUrl} alt="" />
+                : user.username.slice(0, 1).toUpperCase()}
+            </span>
             <span className="profile-menu__details">
               <strong>{user.username}</strong>
               <span>{user.email}</span>
             </span>
           </div>
+          <input
+            ref={uploadRef}
+            className="profile-menu__file-input"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(event) => { void handleAvatarChange(event); }}
+          />
+          <button
+            type="button"
+            className="profile-menu__action"
+            disabled={isUploading}
+            onClick={() => uploadRef.current?.click()}
+          >
+            <Camera aria-hidden="true" />
+            {isUploading ? 'Saving…' : user.avatarDataUrl ? 'Change photo' : 'Add profile photo'}
+          </button>
+          {user.avatarDataUrl && (
+            <button
+              type="button"
+              className="profile-menu__action profile-menu__action--remove"
+              disabled={isUploading}
+              onClick={() => { void handleRemoveAvatar(); }}
+            >
+              <Trash2 aria-hidden="true" />
+              Remove photo
+            </button>
+          )}
+          {error && <p className="profile-menu__error" role="alert">{error}</p>}
           <button type="button" className="profile-menu__sign-out" onClick={onSignOut}>
             <LogOut aria-hidden="true" />
             Sign out

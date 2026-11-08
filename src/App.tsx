@@ -206,7 +206,7 @@ export default function App() {
     setDayPassPlans(readUserData('day-pass-plans', isDayPassPlans, {}));
     setTripStartDate(readUserData('trip-start-date', isDateString, getTodayDateString()));
     setStorageReadyUserId(authUser.id);
-  }, [authUser]);
+  }, [authUser?.id]);
 
   useEffect(() => {
     if (!authUser || storageReadyUserId !== authUser.id) return;
@@ -440,7 +440,7 @@ export default function App() {
     );
   }
 
-  if (!authUser) {
+  if (!authUser || new URLSearchParams(window.location.search).has('reset')) {
     return <AuthScreen onAuthenticated={setAuthUser} />;
   }
 
@@ -522,7 +522,11 @@ export default function App() {
               <span className="notification-dot"></span>
             )}
           </button>
-          <ProfileMenu user={authUser} onSignOut={() => { void handleSignOut(); }} />
+          <ProfileMenu
+            user={authUser}
+            onUserUpdated={setAuthUser}
+            onSignOut={() => { void handleSignOut(); }}
+          />
         </div>
       </header>
 

@@ -1,25 +1,29 @@
 import { useState } from 'react';
 import { ArrowLeft, Compass, ShieldCheck, Sparkles } from 'lucide-react';
 import { AuthUser } from '../types/auth';
-import { signIn, signUp } from '../utils/authService';
+import { requestPasswordReset, resetPassword, signIn, signUp } from '../utils/authService';
 import './AuthScreen.css';
 
 interface AuthScreenProps {
-  onAuthenticated: (user: AuthUser) => void;
+  onAuthenticated: (user: AuthUser | null) => void;
 }
 
-type AuthMode = 'welcome' | 'login' | 'signup';
+type AuthMode = 'welcome' | 'login' | 'signup' | 'forgot' | 'reset';
 
 export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
-  const [mode, setMode] = useState<AuthMode>('welcome');
+  const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.search).get('reset') ?? '');
+  const [mode, setMode] = useState<AuthMode>(() => resetToken ? 'reset' : 'welcome');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const changeMode = (nextMode: AuthMode) => {
     setError('');
+    setStatusMessage('');
     setPassword('');
     setMode(nextMode);
   };
@@ -31,10 +35,20 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     setError('');
     setIsSubmitting(true);
     try {
-      const user = mode === 'signup'
-        ? await signUp(username, email, password)
-        : await signIn(email, password);
-      onAuthenticated(user);
+      if (mode === 'signup') {
+        onAuthenticated(await signUp(username, email, password, rememberMe));
+      } else if (mode === 'login') {
+        onAuthenticated(await signIn(email, password, rememberMe));
+      } else if (mode === 'forgot') {
+        setStatusMessage(await requestPasswordReset(email));
+      } else if (mode === 'reset') {
+        setStatusMessage(await resetPassword(resetToken, password));
+        onAuthenticated(null);
+        setResetToken('');
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
+        setPassword('');
+        setMode('login');
+      }
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Unable to access your account.');
     } finally {
@@ -76,12 +90,26 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             <button type="button" className="auth-back-button" onClick={() => changeMode('welcome')}>
               <ArrowLeft aria-hidden="true" /> Back
             </button>
-            <p className="auth-eyebrow">{mode === 'signup' ? 'Start your journey' : 'Welcome back'}</p>
-            <h1 id="auth-title">{mode === 'signup' ? 'Create your account' : 'Sign in to HalalPath'}</h1>
+            <p className="auth-eyebrow">
+              {mode === 'signup' ? 'Start your journey' : mode === 'login' ? 'Welcome back' : 'Account recovery'}
+            </p>
+            <h1 id="auth-title">
+              {mode === 'signup'
+                ? 'Create your account'
+                : mode === 'login'
+                  ? 'Sign in to HalalPath'
+                  : mode === 'forgot'
+                    ? 'Reset your password'
+                    : 'Choose a new password'}
+            </h1>
             <p className="auth-description">
               {mode === 'signup'
                 ? 'Save your plans and make every trip your own.'
-                : 'Your travel plans are waiting for you.'}
+                : mode === 'login'
+                  ? 'Your travel plans are waiting for you.'
+                  : mode === 'forgot'
+                    ? 'Enter your account email and we’ll send a reset link if it matches an account.'
+                    : 'Your reset link is valid for one hour and can only be used once.'}
             </p>
 
             <form className="auth-form" onSubmit={handleSubmit}>
@@ -99,47 +127,77 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                   />
                 </label>
               )}
-              <label>
-                Email address
-                <input
-                  autoComplete="email"
-                  type="email"
-                  maxLength={254}
-                  required
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="you@example.com"
-                />
-              </label>
-              <label>
-                Password
-                <input
-                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                  type="password"
-                  minLength={8}
-                  maxLength={128}
-                  required
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder={mode === 'signup' ? 'At least 8 characters' : 'Enter your password'}
-                />
-              </label>
+              {mode !== 'reset' && (
+                <label>
+                  Email address
+                  <input
+                    autoComplete="email"
+                    type="email"
+                    maxLength={254}
+                    required
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="you@example.com"
+                  />
+                </label>
+              )}
+              {mode !== 'forgot' && (
+                <label>
+                  {mode === 'reset' ? 'New password' : 'Password'}
+                  <input
+                    autoComplete={mode === 'signup' || mode === 'reset' ? 'new-password' : 'current-password'}
+                    type="password"
+                    minLength={8}
+                    maxLength={128}
+                    required
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder={mode === 'signup' || mode === 'reset' ? 'At least 8 characters' : 'Enter your password'}
+                  />
+                </label>
+              )}
+              {(mode === 'signup' || mode === 'login') && (
+                <label className="auth-remember">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(event) => setRememberMe(event.target.checked)}
+                  />
+                  <span>Remember me for 30 days</span>
+                </label>
+              )}
+              {mode === 'login' && (
+                <button type="button" className="auth-inline-link" onClick={() => changeMode('forgot')}>
+                  Forgot your password?
+                </button>
+              )}
               {error && <p className="auth-error" role="alert">{error}</p>}
+              {statusMessage && <p className="auth-status-message" role="status">{statusMessage}</p>}
               <button type="submit" className="auth-primary-button" disabled={isSubmitting}>
-                {isSubmitting ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
+                {isSubmitting
+                  ? 'Please wait…'
+                  : mode === 'signup'
+                    ? 'Create account'
+                    : mode === 'login'
+                      ? 'Sign in'
+                      : mode === 'forgot'
+                        ? 'Send reset link'
+                        : 'Save new password'}
               </button>
             </form>
 
-            <p className="auth-mode-switch">
-              {mode === 'signup' ? 'Already have an account?' : 'New to HalalPath?'}
-              {' '}
-              <button
-                type="button"
-                onClick={() => changeMode(mode === 'signup' ? 'login' : 'signup')}
-              >
-                {mode === 'signup' ? 'Sign in' : 'Create an account'}
-              </button>
-            </p>
+            {(mode === 'signup' || mode === 'login') && (
+              <p className="auth-mode-switch">
+                {mode === 'signup' ? 'Already have an account?' : 'New to HalalPath?'}
+                {' '}
+                <button
+                  type="button"
+                  onClick={() => changeMode(mode === 'signup' ? 'login' : 'signup')}
+                >
+                  {mode === 'signup' ? 'Sign in' : 'Create an account'}
+                </button>
+              </p>
+            )}
             {mode === 'signup' && (
               <p className="auth-terms-note">Use an email address you control. Email verification is not enabled yet.</p>
             )}

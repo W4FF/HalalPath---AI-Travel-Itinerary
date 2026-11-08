@@ -76,6 +76,10 @@
   @apply mt-2 text-xs text-emerald-600 font-bold;
 }
 
+.dashboard__prayer-clock {
+  @apply mt-1 text-[10px] text-slate-500 font-medium;
+}
+
 .dashboard__mosque-location {
   @apply mt-4 inline-flex items-center gap-1.5 bg-slate-50 text-xs text-slate-600 w-fit px-3 py-1.5 rounded-full hover:bg-slate-100 transition-colors border border-slate-100;
 }

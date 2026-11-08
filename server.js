@@ -17,6 +17,7 @@ const requestCounts = new Map();
 const allowedCategories = ['Sightseeing', 'Halal Food', 'Dining', 'Prayer', 'Transit'];
 
 app.disable('x-powered-by');
+app.use('/api/auth/profile/avatar', express.json({ limit: '1mb' }));
 app.use(express.json({ limit: '16kb' }));
 registerAuthRoutes(app, rootDirectory);
 

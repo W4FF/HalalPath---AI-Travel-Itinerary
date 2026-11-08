@@ -19,6 +19,8 @@
 .prayer-schedule__countdown { @apply space-y-1; }
 .prayer-schedule__countdown-time { @apply text-4xl font-extrabold tracking-tight text-white font-mono; }
 .prayer-schedule__countdown-caption { @apply text-xs text-emerald-200; }
+.prayer-schedule__current-time { @apply text-[10px] text-emerald-300 font-semibold tracking-wide; }
+.prayer-schedule__current-time time { @apply text-white font-mono ml-1; }
 .prayer-schedule__hero-actions { @apply flex gap-3 pt-2; }
 .prayer-schedule__action-button { @apply grow font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md text-[10px] uppercase tracking-wider cursor-pointer; }
 .prayer-schedule__qibla-button { @apply bg-white text-emerald-950 hover:bg-slate-50 border border-transparent; }
@@ -37,6 +39,7 @@
 .prayer-schedule__date { @apply flex items-center gap-1.5 text-xs font-bold text-slate-400 uppercase tracking-widest; }
 .prayer-schedule__refresh { @apply w-3.5 h-3.5 animate-spin text-emerald-700; }
 .prayer-schedule__prayer-list { @apply grid grid-cols-1 gap-2.5; }
+.prayer-schedule__empty-state { @apply rounded-2xl bg-white p-4 text-xs text-slate-500; }
 .prayer-schedule__prayer { @apply flex justify-between items-center p-4 rounded-3xl border transition-all bg-white border-slate-100 shadow-sm; }
 .prayer-schedule__prayer--upcoming { @apply bg-emerald-50 border-2 border-emerald-600 scale-[1.01]; }
 .prayer-schedule__prayer-details { @apply flex items-center gap-4; }

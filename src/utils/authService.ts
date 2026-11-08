@@ -3,14 +3,16 @@ import { AuthUser } from '../types/auth';
 interface AuthResponse {
   user?: AuthUser | null;
   error?: string;
+  message?: string;
 }
 
 async function requestAuth(
   path: string,
-  body?: Record<string, string>,
+  body?: Record<string, string | boolean | null>,
+  method?: 'POST' | 'PUT',
 ): Promise<AuthResponse> {
   const response = await fetch(`/api/auth/${path}`, {
-    method: body ? 'POST' : 'GET',
+    method: body ? method ?? 'POST' : 'GET',
     headers: body
       ? { 'Content-Type': 'application/json', Accept: 'application/json' }
       : { Accept: 'application/json' },
@@ -45,14 +47,37 @@ export async function signUp(
   username: string,
   email: string,
   password: string,
+  rememberMe: boolean,
 ): Promise<AuthUser> {
-  const result = await requestAuth('signup', { username, email, password });
+  const result = await requestAuth('signup', { username, email, password, rememberMe });
   if (!result.user) throw new Error('The account service returned an unexpected response.');
   return result.user;
 }
 
-export async function signIn(email: string, password: string): Promise<AuthUser> {
-  const result = await requestAuth('login', { email, password });
+export async function signIn(
+  email: string,
+  password: string,
+  rememberMe: boolean,
+): Promise<AuthUser> {
+  const result = await requestAuth('login', { email, password, rememberMe });
+  if (!result.user) throw new Error('The account service returned an unexpected response.');
+  return result.user;
+}
+
+export async function requestPasswordReset(email: string): Promise<string> {
+  const result = await requestAuth('password/forgot', { email });
+  if (!result.message) throw new Error('The account service returned an unexpected response.');
+  return result.message;
+}
+
+export async function resetPassword(token: string, password: string): Promise<string> {
+  const result = await requestAuth('password/reset', { token, password });
+  if (!result.message) throw new Error('The account service returned an unexpected response.');
+  return result.message;
+}
+
+export async function updateAvatar(avatarDataUrl: string | null): Promise<AuthUser> {
+  const result = await requestAuth('profile/avatar', { avatarDataUrl }, 'PUT');
   if (!result.user) throw new Error('The account service returned an unexpected response.');
   return result.user;
 }

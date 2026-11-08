@@ -1,41 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import './PrayerSchedule.css';
 import { ArrowLeft, MapPin, Navigation, Compass, BellRing, Bell, Check, Info, RefreshCw } from 'lucide-react';
+import { formatJapanDate, formatJapanTime, getJapanDateKey, getNextPrayer, type PrayerTime } from '../utils/prayerTime';
 
 interface PrayerScheduleProps {
   onBack: () => void;
 }
 
-interface PrayerTime {
-  name: string;
-  time: string;
-  emoji: string;
-}
-
 export default function PrayerSchedule({ onBack }: PrayerScheduleProps) {
   const [city, setCity] = useState<'Osaka' | 'Tokyo'>('Osaka');
+  const [now, setNow] = useState(() => new Date());
   const [isAzanEnabled, setIsAzanEnabled] = useState(true);
   const [showNotification, setShowNotification] = useState(false);
   const [notificationText, setNotificationText] = useState('Daily alerts configured correctly!');
   const [isCalibratingQibla, setIsCalibratingQibla] = useState(false);
   
   // API State
-  const [prayerTimes, setPrayerTimes] = useState<PrayerTime[]>([
-    { name: 'Fajr', time: '04:12', emoji: '🌅' },
-    { name: 'Sunrise', time: '05:48', emoji: '☀️' },
-    { name: 'Dhuhr', time: '12:02', emoji: '🌞' },
-    { name: 'Asr', time: '15:15', emoji: '⛅' },
-    { name: 'Maghrib', time: '18:12', emoji: '🌇' },
-    { name: 'Isha', time: '19:45', emoji: '🌙' },
-  ]);
-  const [hijriDate, setHijriDate] = useState('29 Muharram 1448');
-  const [readableDate, setReadableDate] = useState('July 14, 2026');
-  const [loading, setLoading] = useState(false);
-  const [nextPrayer, setNextPrayer] = useState<{ name: string; time: string; secondsLeft: number }>({
-    name: 'Dhuhr',
-    time: '12:02',
-    secondsLeft: 5040,
-  });
+  const [prayerTimes, setPrayerTimes] = useState<PrayerTime[]>([]);
+  const [hijriDate, setHijriDate] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [prayerTimesError, setPrayerTimesError] = useState('');
+  const nextPrayer = getNextPrayer(prayerTimes, now);
+  const japanDateKey = getJapanDateKey(now);
 
   // --- AZAN API INTEGRATION DETAIL ---
   // We use the Aladhan Prayer Times API (https://aladhan.com/prayer-times-api)
@@ -46,91 +32,51 @@ export default function PrayerSchedule({ onBack }: PrayerScheduleProps) {
   //   - method: Calculation method (2 = Islamic Society of North America, 3 = Muslim World League, 4 = Umm Al-Qura, 5 = Egyptian General Authority of Survey)
   // To make this fully customizable, developers can change calculation parameters or pass lat/long coordinates.
   useEffect(() => {
+    const interval = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
     async function fetchPrayerTimes() {
       setLoading(true);
+      setPrayerTimesError('');
       try {
         const response = await fetch(
-          `https://api.aladhan.com/v1/timingsByCity?city=${city}&country=Japan&method=2`
+          `https://api.aladhan.com/v1/timingsByCity?city=${city}&country=Japan&method=2`,
+          { signal: controller.signal },
         );
         if (!response.ok) throw new Error('API request failed');
         const json = await response.json();
-        
-        if (json.code === 200 && json.data) {
-          const timings = json.data.timings;
-          const apiTimes: PrayerTime[] = [
-            { name: 'Fajr', time: timings.Fajr, emoji: '🌅' },
-            { name: 'Sunrise', time: timings.Sunrise, emoji: '☀️' },
-            { name: 'Dhuhr', time: timings.Dhuhr, emoji: '🌞' },
-            { name: 'Asr', time: timings.Asr, emoji: '⛅' },
-            { name: 'Maghrib', time: timings.Maghrib, emoji: '🌇' },
-            { name: 'Isha', time: timings.Isha, emoji: '🌙' },
-          ];
-          setPrayerTimes(apiTimes);
-          
-          // Set live Hijri & Gregorian dates from response
-          const hijri = json.data.date.hijri;
-          setHijriDate(`${hijri.day} ${hijri.month.en} ${hijri.year} AH`);
-          setReadableDate(json.data.date.readable);
+        if (json.code !== 200 || !json.data?.timings || !json.data?.date?.hijri) {
+          throw new Error('Prayer times API returned an invalid response');
         }
+
+        const timings = json.data.timings;
+        const apiTimes: PrayerTime[] = [
+          { name: 'Fajr', time: timings.Fajr, emoji: '🌅' },
+          { name: 'Sunrise', time: timings.Sunrise, emoji: '☀️' },
+          { name: 'Dhuhr', time: timings.Dhuhr, emoji: '🌞' },
+          { name: 'Asr', time: timings.Asr, emoji: '⛅' },
+          { name: 'Maghrib', time: timings.Maghrib, emoji: '🌇' },
+          { name: 'Isha', time: timings.Isha, emoji: '🌙' },
+        ];
+        setPrayerTimes(apiTimes);
+        const hijri = json.data.date.hijri;
+        setHijriDate(`${hijri.day} ${hijri.month.en} ${hijri.year} AH`);
       } catch (err) {
-        console.error('Error fetching prayer times:', err);
-        // Fallback to sensible defaults
+        if (!controller.signal.aborted) {
+          console.error('Error fetching prayer times:', err);
+          setPrayerTimes([]);
+          setPrayerTimesError('Unable to load prayer times. Check your connection and try again.');
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
     fetchPrayerTimes();
-  }, [city]);
-
-  // Next prayer tracking & countdown timer
-  useEffect(() => {
-    const interval = setInterval(() => {
-      // Find current local time
-      const now = new Date();
-      const currentHours = now.getHours();
-      const currentMinutes = now.getMinutes();
-      const currentSeconds = now.getSeconds();
-      const totalCurrentSeconds = currentHours * 3600 + currentMinutes * 60 + currentSeconds;
-
-      let chosenNext = prayerTimes[0]; // fallback to Fajr tomorrow
-      let minimumDiff = Infinity;
-      let nextIsTomorrow = true;
-
-      prayerTimes.forEach((p) => {
-        const [p_h, p_m] = p.time.split(':').map(Number);
-        const pSeconds = p_h * 3600 + p_m * 60;
-        const diff = pSeconds - totalCurrentSeconds;
-
-        if (diff > 0 && diff < minimumDiff) {
-          minimumDiff = diff;
-          chosenNext = p;
-          nextIsTomorrow = false;
-        }
-      });
-
-      // If all prayers today have passed, next prayer is Fajr tomorrow
-      if (nextIsTomorrow) {
-        const firstPrayer = prayerTimes.find((p) => p.name === 'Fajr') || prayerTimes[0];
-        const [f_h, f_m] = firstPrayer.time.split(':').map(Number);
-        const fSeconds = f_h * 3600 + f_m * 60;
-        // Remaining seconds today + seconds till tomorrow's Fajr
-        const secondsLeftToday = (24 * 3600) - totalCurrentSeconds;
-        setNextPrayer({
-          name: firstPrayer.name,
-          time: firstPrayer.time,
-          secondsLeft: secondsLeftToday + fSeconds,
-        });
-      } else {
-        setNextPrayer({
-          name: chosenNext.name,
-          time: chosenNext.time,
-          secondsLeft: minimumDiff,
-        });
-      }
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [prayerTimes]);
+    return () => controller.abort();
+  }, [city, japanDateKey]);
 
   const formatCountdown = (totalSec: number) => {
     const h = Math.floor(totalSec / 3600);
@@ -195,7 +141,7 @@ export default function PrayerSchedule({ onBack }: PrayerScheduleProps) {
               <p className="prayer-schedule__next-label">
                 Next Prayer ({city})
               </p>
-              <h2 className="prayer-schedule__next-name">{nextPrayer.name}</h2>
+              <h2 className="prayer-schedule__next-name">{nextPrayer?.name ?? 'Unavailable'}</h2>
             </div>
             
             {/* Live City Selector Switch */}
@@ -217,10 +163,15 @@ export default function PrayerSchedule({ onBack }: PrayerScheduleProps) {
 
           <div className="prayer-schedule__countdown">
             <p className="prayer-schedule__countdown-time">
-              {formatCountdown(nextPrayer.secondsLeft)}
+              {nextPrayer ? formatCountdown(nextPrayer.secondsLeft) : '--'}
             </p>
             <p className="prayer-schedule__countdown-caption">
-              Remaining until {nextPrayer.name} at {nextPrayer.time}
+              {nextPrayer
+                ? `Remaining until ${nextPrayer.name} at ${nextPrayer.time}`
+                : 'Prayer times are unavailable'}
+            </p>
+            <p className="prayer-schedule__current-time">
+              Japan local time <time dateTime={now.toISOString()}>{formatJapanTime(now)}</time>
             </p>
           </div>
 
@@ -257,14 +208,18 @@ export default function PrayerSchedule({ onBack }: PrayerScheduleProps) {
             {loading ? (
               <RefreshCw className="prayer-schedule__refresh" />
             ) : (
-              <span>{readableDate}</span>
+              <span>{formatJapanDate(now)}</span>
             )}
           </div>
         </div>
 
         <div className="prayer-schedule__prayer-list">
-          {prayerTimes.map((prayer) => {
-            const isTargetNext = prayer.name === nextPrayer.name;
+          {prayerTimes.length === 0 ? (
+            <p className="prayer-schedule__empty-state">
+              {loading ? 'Loading prayer times...' : prayerTimesError}
+            </p>
+          ) : prayerTimes.map((prayer) => {
+            const isTargetNext = prayer.name === nextPrayer?.name;
             return (
               <div
                 key={prayer.name}

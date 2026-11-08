@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import './Dashboard.css';
 import { Clock, Wallet, Utensils, Phone, MapPin, Bell, Menu, Navigation, Check } from 'lucide-react';
+import { formatJapanDate, formatJapanTime, formatPrayerTime, getJapanDateKey, getNextPrayer, type PrayerTime } from '../utils/prayerTime';
 
 interface DashboardProps {
   userName: string;
@@ -19,28 +20,52 @@ export default function Dashboard({
   budgetTotal,
   budgetSpent,
 }: DashboardProps) {
-  const [timeLeft, setTimeLeft] = useState({ hours: 1, minutes: 24, seconds: 45 });
+  const [now, setNow] = useState(() => new Date());
+  const [prayerTimes, setPrayerTimes] = useState<PrayerTime[]>([]);
   const [directionRequested, setDirectionRequested] = useState(false);
+  const nextPrayer = getNextPrayer(prayerTimes, now);
+  const nextPrayerTime = formatPrayerTime(nextPrayer?.time ?? '');
+  const japanDateKey = getJapanDateKey(now);
 
-  // Simple countdown simulator
   useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev.seconds > 0) {
-          return { ...prev, seconds: prev.seconds - 1 };
-        } else if (prev.minutes > 0) {
-          return { ...prev, minutes: prev.minutes - 1, seconds: 59 };
-        } else if (prev.hours > 0) {
-          return { hours: prev.hours - 1, minutes: 59, seconds: 59 };
-        } else {
-          return { hours: 1, minutes: 24, seconds: 45 }; // Reset for loop simulation
-        }
-      });
-    }, 1000);
-    return () => clearInterval(timer);
+    const interval = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(interval);
   }, []);
 
-  const formatNumber = (num: number) => num.toString().padStart(2, '0');
+  useEffect(() => {
+    const controller = new AbortController();
+    async function fetchTokyoPrayerTimes() {
+      try {
+        const response = await fetch(
+          'https://api.aladhan.com/v1/timingsByCity?city=Tokyo&country=Japan&method=2',
+          { signal: controller.signal },
+        );
+        if (!response.ok) throw new Error('Prayer times API request failed');
+        const json = await response.json();
+        if (json.code !== 200 || !json.data?.timings) {
+          throw new Error('Prayer times API returned an invalid response');
+        }
+
+        const timings = json.data.timings;
+        setPrayerTimes([
+          { name: 'Fajr', time: timings.Fajr, emoji: '🌅' },
+          { name: 'Dhuhr', time: timings.Dhuhr, emoji: '🌞' },
+          { name: 'Asr', time: timings.Asr, emoji: '⛅' },
+          { name: 'Maghrib', time: timings.Maghrib, emoji: '🌇' },
+          { name: 'Isha', time: timings.Isha, emoji: '🌙' },
+        ]);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error('Error fetching Tokyo prayer times:', error);
+          setPrayerTimes([]);
+        }
+      }
+    }
+
+    fetchTokyoPrayerTimes();
+    return () => controller.abort();
+  }, [japanDateKey]);
+
   const budgetRemaining = budgetTotal - budgetSpent;
   const budgetPercent = budgetTotal > 0
     ? Math.min(100, Math.round((budgetSpent / budgetTotal) * 100))
@@ -83,16 +108,21 @@ export default function Dashboard({
           </div>
 
           <div className="dashboard__prayer-details">
-            <p className="dashboard__prayer-name">Dhuhr</p>
+            <p className="dashboard__prayer-name">{nextPrayer?.name ?? 'Prayer times unavailable'}</p>
             <div className="dashboard__time-row">
               <span className="dashboard__prayer-time">
-                12:45
+                {nextPrayerTime.time}
               </span>
-              <span className="dashboard__period">PM</span>
+              <span className="dashboard__period">{nextPrayerTime.period}</span>
             </div>
-            
+
             <div className="dashboard__countdown">
-              In {timeLeft.hours}h {timeLeft.minutes}m {formatNumber(timeLeft.seconds)}s
+              {nextPrayer
+                ? `In ${Math.floor(nextPrayer.secondsLeft / 3600)}h ${Math.floor((nextPrayer.secondsLeft % 3600) / 60)}m ${String(nextPrayer.secondsLeft % 60).padStart(2, '0')}s`
+                : 'Waiting for prayer times'}
+            </div>
+            <div className="dashboard__prayer-clock">
+              Japan local time: {formatJapanTime(now)} · {formatJapanDate(now)}
             </div>
 
             <div className="dashboard__mosque-location">

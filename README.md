@@ -6,7 +6,21 @@
 
 The app starts with a welcome screen where travelers can create an account using a username, email address, and password, or sign in with an existing email and password. Gmail addresses and other valid email addresses are accepted. Successful sign-in displays the username on the home page and the profile icon opens account details and sign-out.
 
-Accounts are stored in a local SQLite database at `data/halalpath.sqlite` by default. Passwords are stored as scrypt hashes, and the browser receives an HTTP-only session cookie; raw passwords and session tokens are not stored in browser storage. The database directory is excluded from Git. Set `HALALPATH_DB_PATH` to choose another database file location. Email verification and password recovery are not implemented yet.
+Accounts are stored in a local SQLite database at `data/halalpath.sqlite` by default. Passwords are stored as scrypt hashes, and the browser receives an HTTP-only session cookie; raw passwords and session tokens are not stored in browser storage. Sign-in cookies expire when the browser session ends unless **Remember me** is selected, which keeps the session for 30 days. Profile photos are compressed and stored with the account in SQLite. The database directory is excluded from Git. Set `HALALPATH_DB_PATH` to choose another database file location.
+
+Password recovery sends a single-use link that expires after one hour. Configure SMTP in the server's project-root `.env.local` file:
+
+```env
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your_smtp_username
+SMTP_PASSWORD=your_smtp_password
+SMTP_FROM=HalalPath <no-reply@example.com>
+APP_BASE_URL=http://localhost:3000
+```
+
+Use your email provider's SMTP host, port, and credentials, and set `APP_BASE_URL` to the public HTTPS address when deployed. Keep these values server-side and never commit `.env.local`. Reset requests use a generic response whether or not an account exists. If SMTP delivery fails, the server logs the failure and invalidates that reset link.
 
 Saved itinerary and budget data remain in this browser, namespaced by account, so signing into a different account on the same browser does not show another account's saved plans. These plans are not synced across devices.
 
