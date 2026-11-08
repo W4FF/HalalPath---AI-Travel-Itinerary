@@ -1,13 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import './App.css';
 import { Home, Compass, Calendar, Menu, Bell, Sparkles, X, Heart, Shield, HelpCircle, Check, Share2, LoaderCircle, ScanLine } from 'lucide-react';
 import { INITIAL_ITINERARY } from './data';
-import { Place, Activity, BudgetPlan, DayPassPlan, Expense } from './types';
+import { Place, Activity, BudgetPlan, TransitOrigin, Expense } from './types';
 import { AuthUser } from './types/auth';
 import { logError, safeSync } from './utils/errorHandler';
 import { getCurrentUser, signOut } from './utils/authService';
 import { getTodayDateString, isDateString } from './utils/itineraryDate';
 import { addDaysToDate } from './utils/itineraryDate';
+import { deriveItineraryBudget } from './utils/budgetPlanning';
+import { OptimizedRouteLeg } from './utils/routeOptimizer';
 
 // Components
 import AuthScreen from './components/AuthScreen';
@@ -47,6 +49,8 @@ function isExpense(value: unknown): value is Expense {
     && Number.isFinite(expense.amount)
     && expense.amount >= 0
     && typeof expense.time === 'string'
+    && (expense.date === undefined || isDateString(expense.date))
+    && (expense.activityId === undefined || typeof expense.activityId === 'string')
     && (expense.receiptImage === undefined || typeof expense.receiptImage === 'string');
 }
 
@@ -81,10 +85,72 @@ function isActivity(value: unknown): value is Activity {
         && step.durationMinutes >= 0
       )
     ))
+    && (activity.transportRouteOptions === undefined || (
+      Array.isArray(activity.transportRouteOptions)
+      && activity.transportRouteOptions.every((route) =>
+        typeof route.durationMinutes === 'number'
+        && Number.isFinite(route.durationMinutes)
+        && route.durationMinutes >= 0
+        && typeof route.distanceKm === 'number'
+        && Number.isFinite(route.distanceKm)
+        && route.distanceKm >= 0
+        && (route.fareAmount === undefined || (
+          typeof route.fareAmount === 'number'
+          && Number.isFinite(route.fareAmount)
+          && route.fareAmount >= 0
+        ))
+        && typeof route.mode === 'string'
+        && Number.isInteger(route.transfers)
+        && route.transfers >= 0
+        && Array.isArray(route.steps)
+        && route.steps.every((step) =>
+          typeof step.line === 'string'
+          && typeof step.from === 'string'
+          && typeof step.to === 'string'
+          && typeof step.durationMinutes === 'number'
+          && Number.isFinite(step.durationMinutes)
+          && step.durationMinutes >= 0
+        )
+      )
+    ))
     && (activity.transportEstimateSource === undefined || ['demo', 'manual', 'otp'].includes(String(activity.transportEstimateSource)));
 }
 
-function isDayPassPlans(value: unknown): value is Record<number, DayPassPlan> {
+function isTransitOrigins(value: unknown): value is Record<number, TransitOrigin> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  return Object.entries(value).every(([day, origin]) =>
+    Number.isInteger(Number(day))
+    && Number(day) >= 1
+    && (() => {
+      if (typeof origin !== 'object' || origin === null) return false;
+      const savedOrigin = origin as Record<string, unknown>;
+      return typeof savedOrigin.name === 'string'
+        && (savedOrigin.latitude === undefined || (
+          typeof savedOrigin.latitude === 'number'
+          && Number.isFinite(savedOrigin.latitude)
+          && savedOrigin.latitude >= -90
+          && savedOrigin.latitude <= 90
+        ))
+        && (savedOrigin.longitude === undefined || (
+          typeof savedOrigin.longitude === 'number'
+          && Number.isFinite(savedOrigin.longitude)
+          && savedOrigin.longitude >= -180
+          && savedOrigin.longitude <= 180
+        ));
+    })(),
+  );
+}
+
+interface LegacyDayPassPlan {
+  name: string;
+  price: string;
+  area: string;
+  startLocation?: string;
+  startLatitude?: number;
+  startLongitude?: number;
+}
+
+function isLegacyDayPassPlans(value: unknown): value is Record<number, LegacyDayPassPlan> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   return Object.values(value).every((plan) =>
     typeof plan === 'object'
@@ -134,10 +200,14 @@ export default function App() {
   const [budgetPlan, setBudgetPlan] = useState<BudgetPlan>(() => {
     return DEFAULT_BUDGET_PLAN;
   });
+  const effectiveBudgetPlan = useMemo(
+    () => deriveItineraryBudget(itinerary, budgetPlan.Shopping),
+    [itinerary, budgetPlan.Shopping],
+  );
   const [expenses, setExpenses] = useState<Expense[]>(() => {
     return [];
   });
-  const [dayPassPlans, setDayPassPlans] = useState<Record<number, DayPassPlan>>(() => {
+  const [transitOrigins, setTransitOrigins] = useState<Record<number, TransitOrigin>>(() => {
     return {};
   });
   const [budgetStorageError, setBudgetStorageError] = useState('');
@@ -203,7 +273,23 @@ export default function App() {
       : activity));
     setBudgetPlan(readUserData('budget-plan', isBudgetPlan, DEFAULT_BUDGET_PLAN));
     setExpenses(readUserData('budget-expenses', (value): value is Expense[] => Array.isArray(value) && value.every(isExpense), []));
-    setDayPassPlans(readUserData('day-pass-plans', isDayPassPlans, {}));
+    const savedTransitOrigins = readUserData('transit-origins', isTransitOrigins, null);
+    if (savedTransitOrigins !== null) {
+      setTransitOrigins(savedTransitOrigins);
+    } else {
+      const legacyDayPassPlans = readUserData('day-pass-plans', isLegacyDayPassPlans, {});
+      setTransitOrigins(Object.fromEntries(
+        Object.entries(legacyDayPassPlans).flatMap(([day, plan]) =>
+          plan.startLocation || plan.startLatitude !== undefined || plan.startLongitude !== undefined
+            ? [[day, {
+                name: plan.startLocation ?? '',
+                ...(plan.startLatitude === undefined ? {} : { latitude: plan.startLatitude }),
+                ...(plan.startLongitude === undefined ? {} : { longitude: plan.startLongitude }),
+              }]]
+            : [],
+        ),
+      ));
+    }
     setTripStartDate(readUserData('trip-start-date', isDateString, getTodayDateString()));
     setStorageReadyUserId(authUser.id);
   }, [authUser?.id]);
@@ -254,13 +340,14 @@ export default function App() {
   useEffect(() => {
     if (!authUser || storageReadyUserId !== authUser.id) return;
     try {
-      window.localStorage.setItem(`halalpath:${authUser.id}:day-pass-plans`, JSON.stringify(dayPassPlans));
+      window.localStorage.setItem(`halalpath:${authUser.id}:transit-origins`, JSON.stringify(transitOrigins));
+      window.localStorage.removeItem(`halalpath:${authUser.id}:day-pass-plans`);
       setBudgetStorageError('');
     } catch (error) {
-      logError('Failed to save transit pass plans', error, 'App.dayPassPlans');
-      setBudgetStorageError('Your latest budget changes could not be saved on this device.');
+      logError('Failed to save transit origin', error, 'App.transitOrigins');
+      setBudgetStorageError('Your starting location could not be saved on this device.');
     }
-  }, [authUser, dayPassPlans, storageReadyUserId]);
+  }, [authUser, transitOrigins, storageReadyUserId]);
 
   const handleSignOut = async () => {
     try {
@@ -274,7 +361,7 @@ export default function App() {
       setTripStartDate(getTodayDateString());
       setBudgetPlan(DEFAULT_BUDGET_PLAN);
       setExpenses([]);
-      setDayPassPlans({});
+      setTransitOrigins({});
     } catch (error) {
       logError('Failed to sign out', error, 'App.handleSignOut');
       triggerNotification(error instanceof Error ? error.message : 'Could not sign out. Please try again.');
@@ -454,6 +541,25 @@ export default function App() {
       <BudgetAnalysis
         onBack={() => setSubScreen(null)}
         onOpenAlternatives={() => setSubScreen('alternatives')}
+        onOpenItinerary={() => {
+          setSubScreen(null);
+          setActiveTab('itinerary');
+        }}
+        onApplyRoutePlan={(legs: OptimizedRouteLeg[]) => {
+          const routesByActivity = new Map(legs.map((leg) => [leg.activityId, leg.route]));
+          setItinerary((current) => current.map((activity) => {
+            const route = routesByActivity.get(activity.id);
+            return route ? {
+              ...activity,
+              transportDistanceKm: route.distanceKm,
+              transportFare: route.fareAmount,
+              transportDurationMinutes: route.durationMinutes,
+              transportMode: route.mode,
+              transportRouteSteps: route.steps,
+              transportEstimateSource: 'otp',
+            } : activity;
+          }));
+        }}
         itinerary={itinerary}
         expenses={expenses}
         budgetPlan={budgetPlan}
@@ -600,7 +706,7 @@ export default function App() {
             onNavigateToTab={setActiveTab}
             onOpenPrayerTimes={() => setSubScreen('prayer-times')}
             onOpenBudgetAnalysis={() => setSubScreen('budget-analysis')}
-            budgetTotal={Object.values(budgetPlan).reduce((sum, amount) => sum + amount, 0)}
+            budgetTotal={Object.values(effectiveBudgetPlan).reduce((sum, amount) => sum + amount, 0)}
             budgetSpent={expenses.reduce((sum, expense) => sum + expense.amount, 0)}
           />
         )}
@@ -617,7 +723,7 @@ export default function App() {
             onImportFile={handleImportItinerary}
             tripStartDate={tripStartDate}
             onTripStartDateChange={setTripStartDate}
-            budgetTotal={Object.values(budgetPlan).reduce((sum, amount) => sum + amount, 0)}
+            budgetTotal={Object.values(effectiveBudgetPlan).reduce((sum, amount) => sum + amount, 0)}
             budgetSpent={expenses.reduce((sum, expense) => sum + expense.amount, 0)}
             dayCount={itineraryDayCount}
             selectedDay={selectedItineraryDay}
@@ -630,8 +736,8 @@ export default function App() {
             onAddActivity={(activity) => handleAddGeneratedActivities([activity])}
             onDeleteActivity={handleDeleteActivity}
             onUpdateActivity={handleUpdateActivity}
-            dayPassPlans={dayPassPlans}
-            onUpdateDayPass={(day, plan) => setDayPassPlans((current) => ({ ...current, [day]: plan }))}
+            transitOrigins={transitOrigins}
+            onUpdateTransitOrigin={(day, origin) => setTransitOrigins((current) => ({ ...current, [day]: origin }))}
             onUpdateTransport={(activityId, details) => {
               setItinerary((current) => current.map((activity) =>
                 activity.id === activityId ? { ...activity, ...details } : activity

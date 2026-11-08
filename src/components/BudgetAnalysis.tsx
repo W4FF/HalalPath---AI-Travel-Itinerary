@@ -2,10 +2,9 @@ import React, { useMemo, useState } from 'react';
 import './BudgetAnalysis.css';
 import {
   ArrowLeft,
+  ArrowRight,
   Camera,
-  Check,
-  MapPin,
-  Navigation,
+  CalendarDays,
   Plus,
   Trash2,
   Wallet,
@@ -13,10 +12,14 @@ import {
 } from 'lucide-react';
 import { Activity, BudgetCategory, BudgetPlan, Expense } from '../types';
 import { logError } from '../utils/errorHandler';
+import { deriveItineraryBudget } from '../utils/budgetPlanning';
+import { optimizeItineraryRoutes, OptimizedRoutePlan } from '../utils/routeOptimizer';
 
 interface BudgetAnalysisProps {
   onBack: () => void;
   onOpenAlternatives: () => void;
+  onOpenItinerary: () => void;
+  onApplyRoutePlan: (legs: OptimizedRoutePlan['legs']) => void;
   itinerary: Activity[];
   expenses: Expense[];
   budgetPlan: BudgetPlan;
@@ -24,13 +27,6 @@ interface BudgetAnalysisProps {
   onAddExpense: (expense: Expense) => void;
   onDeleteExpense: (expenseId: string) => void;
   storageError: string;
-}
-
-interface RouteOption {
-  id: string;
-  name: string;
-  fare: number;
-  minutes: number;
 }
 
 const CATEGORIES: BudgetCategory[] = ['Food', 'Public transport', 'Shopping', 'Entry ticket'];
@@ -41,6 +37,11 @@ const CATEGORY_ICONS: Record<BudgetCategory, string> = {
   Shopping: '🛍️',
   'Entry ticket': '🎫',
 };
+
+function getLocalDateInputValue(date = new Date()): string {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 10);
+}
 
 function compressReceipt(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -76,6 +77,8 @@ function compressReceipt(file: File): Promise<string> {
 export default function BudgetAnalysis({
   onBack,
   onOpenAlternatives,
+  onOpenItinerary,
+  onApplyRoutePlan,
   itinerary,
   expenses,
   budgetPlan,
@@ -88,48 +91,26 @@ export default function BudgetAnalysis({
   const [expenseTitle, setExpenseTitle] = useState('');
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseCategory, setExpenseCategory] = useState<BudgetCategory>('Food');
+  const [expenseDate, setExpenseDate] = useState(() => getLocalDateInputValue());
+  const [expenseActivityId, setExpenseActivityId] = useState('');
   const [receiptImage, setReceiptImage] = useState('');
   const [receiptError, setReceiptError] = useState('');
   const [expenseError, setExpenseError] = useState('');
-  const [origin, setOrigin] = useState('');
-  const [destination, setDestination] = useState('');
-  const [currentPosition, setCurrentPosition] = useState<GeolocationCoordinates | null>(null);
-  const [locationError, setLocationError] = useState('');
-  const [routePreference, setRoutePreference] = useState<'cheapest' | 'fastest'>('cheapest');
-  const [routeOptions, setRouteOptions] = useState<RouteOption[]>([]);
-  const [routeName, setRouteName] = useState('');
-  const [routeFare, setRouteFare] = useState('');
-  const [routeMinutes, setRouteMinutes] = useState('');
-  const [routeError, setRouteError] = useState('');
 
-  const totalBudget = CATEGORIES.reduce((sum, category) => sum + budgetPlan[category], 0);
   const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
+
+  const categoryBudgets = useMemo(
+    () => deriveItineraryBudget(itinerary, budgetPlan.Shopping),
+    [itinerary, budgetPlan.Shopping],
+  );
+  const totalBudget = CATEGORIES.reduce((sum, category) => sum + categoryBudgets[category], 0);
   const remaining = totalBudget - totalSpent;
   const spentPercent = totalBudget > 0
     ? Math.min(100, Math.round((totalSpent / totalBudget) * 100))
     : totalSpent > 0 ? 100 : 0;
-
-  const plannedEstimates = useMemo(() => {
-    const estimates: Record<BudgetCategory, number> = {
-      Food: 0,
-      'Public transport': 0,
-      Shopping: 0,
-      'Entry ticket': 0,
-    };
-    itinerary.forEach((activity) => {
-      if (activity.category === 'Dining' || activity.category === 'Halal Food') {
-        estimates.Food += activity.costAmount;
-      } else if (activity.category === 'Sightseeing' || activity.category === 'Prayer') {
-        estimates['Entry ticket'] += activity.costAmount;
-      }
-      estimates['Public transport'] += activity.transportFare ?? 0;
-      if (activity.category === 'Transit') {
-        estimates['Public transport'] += activity.costAmount;
-      }
-    });
-    return estimates;
-  }, [itinerary]);
-  const itineraryEstimateTotal = CATEGORIES.reduce((sum, category) => sum + plannedEstimates[category], 0);
+  const itineraryEstimateTotal = categoryBudgets.Food
+    + categoryBudgets['Public transport']
+    + categoryBudgets['Entry ticket'];
 
   const categorySpending = useMemo(() => {
     const totals: Record<BudgetCategory, number> = {
@@ -144,16 +125,51 @@ export default function BudgetAnalysis({
     return totals;
   }, [expenses]);
 
-  const rankedRoutes = useMemo(() => {
-    return [...routeOptions].sort((first, second) => {
-      const primaryDifference = routePreference === 'cheapest'
-        ? first.fare - second.fare
-        : first.minutes - second.minutes;
-      return primaryDifference || (routePreference === 'cheapest'
-        ? first.minutes - second.minutes
-        : first.fare - second.fare);
+  const dailySpending = useMemo(() => {
+    const totals = new Map<string, Record<BudgetCategory, number>>();
+    expenses.forEach((expense) => {
+      if (!expense.date) return;
+      const dailyTotal = totals.get(expense.date) ?? {
+        Food: 0,
+        'Public transport': 0,
+        Shopping: 0,
+        'Entry ticket': 0,
+      };
+      dailyTotal[expense.category] += expense.amount;
+      totals.set(expense.date, dailyTotal);
     });
-  }, [routeOptions, routePreference]);
+    return [...totals.entries()].sort(([first], [second]) => second.localeCompare(first));
+  }, [expenses]);
+
+  const routeOptimization = useMemo(
+    () => optimizeItineraryRoutes(
+      itinerary,
+      Math.max(0, categoryBudgets['Public transport'] - categorySpending['Public transport']),
+    ),
+    [itinerary, categoryBudgets['Public transport'], categorySpending],
+  );
+  const missingRouteOptionsCount = routeOptimization.missingRouteOptionsCount;
+  const itineraryCostRows = itinerary.map((activity) => {
+    const category: BudgetCategory | null =
+      activity.category === 'Dining' || activity.category === 'Halal Food'
+        ? 'Food'
+        : activity.category === 'Sightseeing' || activity.category === 'Prayer'
+          ? 'Entry ticket'
+          : activity.category === 'Transit'
+            ? 'Public transport'
+            : null;
+    return {
+      activity,
+      category,
+      plannedCost: activity.category === 'Transit'
+        ? activity.transportFare ?? activity.costAmount
+        : category ? activity.costAmount : 0,
+      transportFare: activity.category === 'Transit' ? 0 : activity.transportFare ?? 0,
+      actualSpent: expenses
+        .filter((expense) => expense.activityId === activity.id)
+        .reduce((sum, expense) => sum + expense.amount, 0),
+    };
+  });
 
   const handleReceiptChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -187,59 +203,21 @@ export default function BudgetAnalysis({
       title: expenseTitle.trim(),
       category: expenseCategory,
       amount,
-      time: new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
+      time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+      date: expenseDate,
+      ...(expenseActivityId ? { activityId: expenseActivityId } : {}),
       ...(receiptImage ? { receiptImage } : {}),
     });
     setExpenseTitle('');
     setExpenseAmount('');
     setExpenseCategory('Food');
+    setExpenseDate(getLocalDateInputValue());
+    setExpenseActivityId('');
     setReceiptImage('');
     setExpenseError('');
     setReceiptError('');
     setShowAddExpense(false);
   };
-
-  const handleUseCurrentLocation = () => {
-    setLocationError('');
-    if (!navigator.geolocation) {
-      setLocationError('Location detection is not supported by this browser.');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setCurrentPosition(position.coords);
-        setOrigin('Current location');
-      },
-      (error) => {
-        setLocationError(error.message || 'Could not get your location. Check your browser permission and try again.');
-      },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
-    );
-  };
-
-  const handleAddRoute = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const fare = Number(routeFare);
-    const minutes = Number(routeMinutes);
-    if (!routeName.trim() || !Number.isFinite(fare) || fare < 0 || !Number.isFinite(minutes) || minutes <= 0) {
-      setRouteError('Enter a route name, a fare of ¥0 or more, and a duration greater than zero.');
-      return;
-    }
-    setRouteOptions((current) => [
-      ...current,
-      { id: `route-${Date.now()}`, name: routeName.trim(), fare, minutes },
-    ]);
-    setRouteName('');
-    setRouteFare('');
-    setRouteMinutes('');
-    setRouteError('');
-  };
-
-  const mapsUrl = destination.trim()
-    ? `https://www.google.com/maps/dir/?api=1&${currentPosition
-      ? `origin=${currentPosition.latitude},${currentPosition.longitude}`
-      : origin.trim() ? `origin=${encodeURIComponent(origin.trim())}` : ''}&destination=${encodeURIComponent(destination.trim())}&travelmode=transit`
-    : '';
 
   return (
     <div className="budget-analysis">
@@ -281,41 +259,49 @@ export default function BudgetAnalysis({
             <div className="budget-analysis__average-item"><span className="budget-analysis__remaining-dot" />{expenses.length} expense{expenses.length === 1 ? '' : 's'}</div>
           </div>
           <p className="budget-analysis__itinerary-total">
-            Planned itinerary estimate: ¥{itineraryEstimateTotal.toLocaleString()}
+            Itinerary-linked plan: ¥{itineraryEstimateTotal.toLocaleString()}
+            {' '}· Shopping allowance: ¥{budgetPlan.Shopping.toLocaleString()}
           </p>
         </section>
 
         <section className="budget-analysis__section">
           <div className="budget-analysis__section-heading">
             <h3 className="budget-analysis__section-title">Plan by category</h3>
-            <span className="budget-analysis__period">Edit trip limits</span>
+            <span className="budget-analysis__period">Only shopping is editable</span>
           </div>
           <div className="budget-analysis__category-list">
             {CATEGORIES.map((category) => {
-              const categoryRemaining = budgetPlan[category] - categorySpending[category];
-              const progress = budgetPlan[category] > 0
-                ? Math.min(100, Math.round(categorySpending[category] / budgetPlan[category] * 100))
+              const categoryBudget = categoryBudgets[category];
+              const categoryRemaining = categoryBudget - categorySpending[category];
+              const progress = categoryBudget > 0
+                ? Math.min(100, Math.round(categorySpending[category] / categoryBudget * 100))
                 : 0;
               return (
                 <article className="budget-analysis__category-card" key={category}>
                   <div className="budget-analysis__category-heading">
                     <span className="budget-analysis__category-name"><span>{CATEGORY_ICONS[category]}</span>{category}</span>
-                    <label className="budget-analysis__limit-input">
-                      ¥
-                      <input
-                        type="number"
-                        min="0"
-                        step="100"
-                        aria-label={`${category} budget`}
-                        value={budgetPlan[category]}
-                        onChange={(event) => {
-                          const value = Number(event.target.value);
-                          if (Number.isFinite(value) && value >= 0) {
-                            onBudgetPlanChange({ ...budgetPlan, [category]: value });
-                          }
-                        }}
-                      />
-                    </label>
+                    {category === 'Shopping' ? (
+                      <label className="budget-analysis__limit-input">
+                        ¥
+                        <input
+                          type="number"
+                          min="0"
+                          step="100"
+                          aria-label="Shopping budget"
+                          value={budgetPlan.Shopping}
+                          onChange={(event) => {
+                            const value = Number(event.target.value);
+                            if (Number.isFinite(value) && value >= 0) {
+                              onBudgetPlanChange({ ...budgetPlan, Shopping: value });
+                            }
+                          }}
+                        />
+                      </label>
+                    ) : (
+                      <span className="budget-analysis__linked-budget">
+                        ¥{categoryBudget.toLocaleString()} · itinerary
+                      </span>
+                    )}
                   </div>
                   <div className="budget-analysis__category-summary">
                     <span>Spent ¥{categorySpending[category].toLocaleString()}</span>
@@ -326,13 +312,17 @@ export default function BudgetAnalysis({
                   <div className="budget-analysis__category-track">
                     <div className="budget-analysis__category-progress" style={{ width: `${progress}%` }} />
                   </div>
-                  <p className="budget-analysis__estimate">Itinerary estimate: ¥{plannedEstimates[category].toLocaleString()}</p>
+                  <p className="budget-analysis__estimate">
+                    {category === 'Shopping'
+                      ? 'Set your own shopping allowance.'
+                      : 'Linked to itinerary costs; updates when itinerary estimates change.'}
+                  </p>
                 </article>
               );
             })}
           </div>
-          <p className="budget-analysis__helper">Itinerary totals include imported and AI planning estimates; these are not verified venue prices. Only logged expenses count as spent.</p>
-          {categorySpending.Food > budgetPlan.Food && (
+          <p className="budget-analysis__helper">Food, transit and entry-ticket budgets follow saved itinerary estimates; these are planning estimates, not verified prices. Only logged expenses count as spent.</p>
+          {categorySpending.Food > categoryBudgets.Food && (
             <div className="budget-analysis__overspend">
               <p>Your food spending is over its planned limit.</p>
               <button type="button" onClick={onOpenAlternatives}>See lower-cost alternatives</button>
@@ -342,63 +332,167 @@ export default function BudgetAnalysis({
 
         <section className="budget-analysis__section">
           <div className="budget-analysis__section-heading">
-            <h3 className="budget-analysis__section-title">Public transit route planner</h3>
+            <h3 className="budget-analysis__section-title">Daily spending</h3>
+          </div>
+          {dailySpending.length === 0 ? (
+            <p className="budget-analysis__empty-copy">Add expenses with a date to compare actual spending by day.</p>
+          ) : (
+            <div className="budget-analysis__daily-spending">
+              {dailySpending.map(([date, totals]) => {
+                const dailyTotal = CATEGORIES.reduce((sum, category) => sum + totals[category], 0);
+                return (
+                  <article className="budget-analysis__daily-card" key={date}>
+                    <div className="budget-analysis__itinerary-cost-heading">
+                      <strong>{new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</strong>
+                      <span>¥{dailyTotal.toLocaleString()}</span>
+                    </div>
+                    <div className="budget-analysis__itinerary-cost-values">
+                      {CATEGORIES.filter((category) => totals[category] > 0).map((category) => (
+                        <span key={category}>{category}: ¥{totals[category].toLocaleString()}</span>
+                      ))}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section className="budget-analysis__section">
+          <div className="budget-analysis__section-heading">
+            <h3 className="budget-analysis__section-title">Itinerary cost link</h3>
+            <button type="button" className="budget-analysis__itinerary-link" onClick={onOpenItinerary}>
+              View itinerary <ArrowRight className="budget-analysis__form-icon" />
+            </button>
+          </div>
+          {itineraryCostRows.length === 0 ? (
+            <div className="budget-analysis__empty">
+              <CalendarDays className="budget-analysis__empty-icon" />
+              <strong>No itinerary costs yet</strong>
+              <span>Add stops to your itinerary to see their planned costs here.</span>
+            </div>
+          ) : (
+            <div className="budget-analysis__itinerary-costs">
+              {itineraryCostRows.map(({ activity, category, plannedCost, transportFare, actualSpent }) => (
+                <article className="budget-analysis__itinerary-cost" key={activity.id}>
+                  <div className="budget-analysis__itinerary-cost-heading">
+                    <strong>{activity.title}</strong>
+                    <span>Day {activity.dayNumber ?? 1}</span>
+                  </div>
+                  <div className="budget-analysis__itinerary-cost-values">
+                    {category && <span>{category}: ¥{plannedCost.toLocaleString()}</span>}
+                    {transportFare > 0 && <span>Transit: ¥{transportFare.toLocaleString()}</span>}
+                    {actualSpent > 0 && <span>Logged: ¥{actualSpent.toLocaleString()}</span>}
+                    {!category && transportFare === 0 && <span>No budget estimate saved</span>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="budget-analysis__section">
+          <div className="budget-analysis__section-heading">
+            <h3 className="budget-analysis__section-title">Optimize itinerary routes</h3>
           </div>
           <div className="budget-analysis__route-card">
-            <p className="budget-analysis__helper">Compare fare and duration estimates to identify the cheapest or fastest option. Live transit routing is provided by Google Maps.</p>
-            <label className="budget-analysis__field-label" htmlFor="route-origin">Starting point</label>
-            <div className="budget-analysis__route-origin">
-              <input id="route-origin" className="budget-analysis__input" value={origin} onChange={(event) => { setOrigin(event.target.value); setCurrentPosition(null); }} placeholder="Enter a station or place" />
-              <button type="button" className="budget-analysis__location-button" onClick={handleUseCurrentLocation}>
-                <Navigation className="budget-analysis__form-icon" /> Use GPS
-              </button>
-            </div>
-            {currentPosition && <p className="budget-analysis__helper">Using your location: {currentPosition.latitude.toFixed(4)}, {currentPosition.longitude.toFixed(4)}</p>}
-            <p className="budget-analysis__helper">Your location is only requested when you tap Use GPS. If you open directions, the location and destination are shared with Google Maps.</p>
-            {locationError && <p className="budget-analysis__form-error" role="alert">{locationError}</p>}
-            <label className="budget-analysis__field-label" htmlFor="route-destination">Destination</label>
-            <input id="route-destination" className="budget-analysis__input" value={destination} onChange={(event) => setDestination(event.target.value)} placeholder="Where are you going?" />
-            {mapsUrl && (
-              <a className="budget-analysis__maps-link" href={mapsUrl} target="_blank" rel="noreferrer">
-                <MapPin className="budget-analysis__form-icon" /> Open transit directions in Google Maps
-              </a>
-            )}
-            <div className="budget-analysis__route-preferences" role="group" aria-label="Route preference">
-              <button type="button" className={routePreference === 'cheapest' ? 'budget-analysis__preference budget-analysis__preference--active' : 'budget-analysis__preference'} onClick={() => setRoutePreference('cheapest')}>Cheapest</button>
-              <button type="button" className={routePreference === 'fastest' ? 'budget-analysis__preference budget-analysis__preference--active' : 'budget-analysis__preference'} onClick={() => setRoutePreference('fastest')}>Fastest</button>
-            </div>
-            <form className="budget-analysis__route-form" onSubmit={handleAddRoute}>
-              <h4 className="budget-analysis__route-form-title">Compare a route estimate</h4>
-              <label className="budget-analysis__field-label" htmlFor="route-name">Route / option name</label>
-              <input id="route-name" className="budget-analysis__input" value={routeName} onChange={(event) => setRouteName(event.target.value)} placeholder="e.g. Midosuji Line" />
-              <div className="budget-analysis__field-grid">
-                <div>
-                  <label className="budget-analysis__field-label" htmlFor="route-fare">Fare (¥)</label>
-                  <input id="route-fare" className="budget-analysis__input" type="number" min="0" step="1" value={routeFare} onChange={(event) => setRouteFare(event.target.value)} placeholder="230" />
+            <p className="budget-analysis__helper">
+              OTP supplies real train/subway choices. Dijkstra finds the fastest complete combination of priced options; knapsack selects the fastest affordable combination.
+            </p>
+            <p className="budget-analysis__route-budget">
+              Available route budget: ¥{Math.max(0, categoryBudgets['Public transport'] - categorySpending['Public transport']).toLocaleString()}
+              {' '}· Itinerary and logged transit costs update this tracker.
+            </p>
+            {routeOptimization.availableLegCount === 0 ? (
+              <p className="budget-analysis__empty-copy">
+                No saved train/subway route choices yet. Open the itinerary, find live routes for each stop, then return here to optimize the combination.
+              </p>
+            ) : (
+              <>
+                {routeOptimization.unpricedLegCount > 0 && (
+                  <p className="budget-analysis__helper" role="status">
+                    {routeOptimization.unpricedLegCount} itinerary stop{routeOptimization.unpricedLegCount === 1 ? ' has' : 's have'} route options without a fare. The optimizer uses only route options with fares from transit data.
+                  </p>
+                )}
+                {missingRouteOptionsCount > 0 && (
+                  <p className="budget-analysis__helper" role="status">
+                    {missingRouteOptionsCount} itinerary stop{missingRouteOptionsCount === 1 ? ' needs' : 's need'} live route options before the plan can include it.
+                  </p>
+                )}
+                {!routeOptimization.complete && (
+                  <p className="budget-analysis__helper" role="status">
+                    Apply a route plan after every itinerary stop has a priced live route.
+                  </p>
+                )}
+                {routeOptimization.fastestOverall && (
+                  <p className="budget-analysis__route-budget">
+                    Dijkstra fastest without a budget cap: ¥{routeOptimization.fastestOverall.totalFare.toLocaleString()} · {routeOptimization.fastestOverall.totalMinutes} min.
+                    {' '}The knapsack plan below trades time for fare to stay within budget.
+                  </p>
+                )}
+                <div className="budget-analysis__route-plans">
+                  {routeOptimization.cheapest && (
+                    <article className="budget-analysis__route-plan">
+                      <div>
+                        <h4>Cheapest saved-route combination</h4>
+                        <p>
+                          ¥{routeOptimization.cheapest.totalFare.toLocaleString()} · {routeOptimization.cheapest.totalMinutes} min
+                          {routeOptimization.cheapest.withinBudget ? ' · within budget' : ' · over budget'}
+                        </p>
+                      </div>
+                      <ul>
+                        {routeOptimization.cheapest.legs.map((leg) => (
+                          <li key={leg.activityId}>
+                            <strong>{leg.activityTitle}</strong>
+                            <span>{leg.route.steps.map((step) => `${step.line}: ${step.from} → ${step.to}`).join(' · ')}</span>
+                            <span>¥{leg.route.fareAmount?.toLocaleString()} · {leg.route.durationMinutes} min</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <button
+                        type="button"
+                        disabled={!routeOptimization.cheapest.withinBudget || !routeOptimization.complete}
+                        onClick={() => onApplyRoutePlan(routeOptimization.cheapest!.legs)}
+                      >
+                        Apply cheapest routes
+                      </button>
+                    </article>
+                  )}
+                  {routeOptimization.fastestWithinBudget && (
+                    <article className="budget-analysis__route-plan">
+                      <div>
+                        <h4>Fastest saved-route combination within budget</h4>
+                        <p>¥{routeOptimization.fastestWithinBudget.totalFare.toLocaleString()} · {routeOptimization.fastestWithinBudget.totalMinutes} min</p>
+                      </div>
+                      <ul>
+                        {routeOptimization.fastestWithinBudget.legs.map((leg) => (
+                          <li key={leg.activityId}>
+                            <strong>{leg.activityTitle}</strong>
+                            <span>{leg.route.steps.map((step) => `${step.line}: ${step.from} → ${step.to}`).join(' · ')}</span>
+                            <span>¥{leg.route.fareAmount?.toLocaleString()} · {leg.route.durationMinutes} min</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <button
+                        type="button"
+                        disabled={!routeOptimization.complete}
+                        onClick={() => onApplyRoutePlan(routeOptimization.fastestWithinBudget!.legs)}
+                      >
+                        Apply fastest affordable routes
+                      </button>
+                    </article>
+                  )}
                 </div>
-                <div>
-                  <label className="budget-analysis__field-label" htmlFor="route-minutes">Time (minutes)</label>
-                  <input id="route-minutes" className="budget-analysis__input" type="number" min="1" step="1" value={routeMinutes} onChange={(event) => setRouteMinutes(event.target.value)} placeholder="25" />
-                </div>
-              </div>
-              {routeError && <p className="budget-analysis__form-error" role="alert">{routeError}</p>}
-              <button className="budget-analysis__route-add" type="submit"><Plus className="budget-analysis__form-icon" /> Add option</button>
-            </form>
-            {rankedRoutes.length > 0 && (
-              <div className="budget-analysis__route-options">
-                <h4 className="budget-analysis__route-form-title">Options ranked by {routePreference}</h4>
-                {rankedRoutes.map((route, index) => (
-                  <div className="budget-analysis__route-option" key={route.id}>
-                    <div>
-                      <strong>{route.name}</strong>
-                      <span>¥{route.fare.toLocaleString()} · {route.minutes} min</span>
-                    </div>
-                    {index === 0 && <span className="budget-analysis__best-route"><Check className="budget-analysis__form-icon" /> Best</span>}
-                    <button type="button" aria-label={`Remove ${route.name}`} className="budget-analysis__remove-route" onClick={() => setRouteOptions((current) => current.filter((item) => item.id !== route.id))}><X className="budget-analysis__form-icon" /></button>
-                  </div>
-                ))}
-              </div>
+                {!routeOptimization.fastestWithinBudget && (
+                  <p className="budget-analysis__overspend">
+                    The cheapest available route combination costs ¥{routeOptimization.cheapest?.totalFare.toLocaleString()}. Increase the public-transport budget to find a feasible combination.
+                  </p>
+                )}
+              </>
             )}
+            <button type="button" className="budget-analysis__itinerary-link" onClick={onOpenItinerary}>
+              Manage itinerary routes <ArrowRight className="budget-analysis__form-icon" />
+            </button>
           </div>
         </section>
 
@@ -425,7 +519,15 @@ export default function BudgetAnalysis({
                       <span className="budget-analysis__expense-name">{expense.title}</span>
                       <span className="budget-analysis__expense-amount">¥{expense.amount.toLocaleString()}</span>
                     </div>
-                    <span className="budget-analysis__expense-meta">{expense.category} · {expense.time}{expense.receiptImage ? ' · Receipt attached' : ''}</span>
+                    <span className="budget-analysis__expense-meta">
+                      {expense.category} · {expense.date
+                        ? `${new Date(`${expense.date}T00:00:00`).toLocaleDateString()} · ${expense.time}`
+                        : expense.time}
+                      {expense.activityId && itinerary.find((activity) => activity.id === expense.activityId)
+                        ? ` · ${itinerary.find((activity) => activity.id === expense.activityId)?.title}`
+                        : ''}
+                      {expense.receiptImage ? ' · Receipt attached' : ''}
+                    </span>
                   </div>
                   {expense.receiptImage && <img className="budget-analysis__receipt-thumb" src={expense.receiptImage} alt={`Receipt for ${expense.title}`} />}
                   <button type="button" aria-label={`Delete ${expense.title}`} className="budget-analysis__delete-expense" onClick={() => onDeleteExpense(expense.id)}><Trash2 className="budget-analysis__form-icon" /></button>
@@ -457,6 +559,17 @@ export default function BudgetAnalysis({
                 </select>
               </div>
             </div>
+            <label className="budget-analysis__field-label" htmlFor="expense-date">Expense date</label>
+            <input id="expense-date" className="budget-analysis__input" type="date" value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} required />
+            <label className="budget-analysis__field-label" htmlFor="expense-activity">Link to itinerary stop (optional)</label>
+            <select id="expense-activity" className="budget-analysis__input" value={expenseActivityId} onChange={(event) => setExpenseActivityId(event.target.value)}>
+              <option value="">Not linked to a stop</option>
+              {itinerary.map((activity) => (
+                <option key={activity.id} value={activity.id}>
+                  Day {activity.dayNumber ?? 1} · {activity.title}
+                </option>
+              ))}
+            </select>
             <label className="budget-analysis__receipt-label">
               <Camera className="budget-analysis__form-icon" /> Take or attach receipt photo
               <input type="file" accept="image/*" capture="environment" onChange={handleReceiptChange} />

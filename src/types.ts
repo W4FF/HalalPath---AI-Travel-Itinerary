@@ -60,7 +60,22 @@ export interface Activity {
     to: string;
     durationMinutes: number;
   }>;
+  transportRouteOptions?: TransitRouteOption[];
   transportEstimateSource?: 'demo' | 'manual' | 'otp';
+}
+
+export interface TransitRouteOption {
+  durationMinutes: number;
+  distanceKm: number;
+  fareAmount?: number;
+  mode: string;
+  transfers: number;
+  steps: Array<{
+    line: string;
+    from: string;
+    to: string;
+    durationMinutes: number;
+  }>;
 }
 
 export interface Expense {
@@ -69,6 +84,8 @@ export interface Expense {
   category: BudgetCategory;
   amount: number;
   time: string;
+  date?: string;
+  activityId?: string;
   receiptImage?: string;
 }
 
@@ -76,13 +93,10 @@ export type BudgetCategory = 'Food' | 'Public transport' | 'Shopping' | 'Entry t
 
 export type BudgetPlan = Record<BudgetCategory, number>;
 
-export interface DayPassPlan {
+export interface TransitOrigin {
   name: string;
-  price: string;
-  area: string;
-  startLocation?: string;
-  startLatitude?: number;
-  startLongitude?: number;
+  latitude?: number;
+  longitude?: number;
 }
 
 export interface ChatMessage {

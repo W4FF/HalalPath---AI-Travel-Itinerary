@@ -36,13 +36,9 @@
 .itinerary__transit-summary { @apply flex items-center gap-2 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-[10px] font-semibold text-slate-600; }
 .itinerary__transit-summary-icon { @apply w-4 h-4 shrink-0 text-emerald-700; }
 .itinerary__transit-summary strong { @apply ml-auto text-xs font-black text-emerald-800; }
-.itinerary__day-pass-heading { @apply flex flex-wrap items-center justify-between gap-2; }
-.itinerary__day-pass-heading a { @apply inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:underline; }
-.itinerary__day-pass-fields { @apply grid grid-cols-1 sm:grid-cols-3 gap-2; }
-.itinerary__day-pass-fields label, .itinerary__transit-leg-fields label { @apply flex flex-col gap-1 text-[9px] font-bold uppercase tracking-wider text-slate-500; }
-.itinerary__day-pass-fields input, .itinerary__transit-leg-fields input, .itinerary__transit-leg-fields select { @apply min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold normal-case tracking-normal text-slate-700 outline-none focus:border-emerald-600; }
-.itinerary__day-pass-result, .itinerary__day-pass-note { @apply text-[10px] leading-relaxed text-slate-600; }
-.itinerary__day-pass-result--save { @apply font-bold text-emerald-800; }
+.itinerary__transit-leg-fields label { @apply flex flex-col gap-1 text-[9px] font-bold uppercase tracking-wider text-slate-500; }
+.itinerary__transit-leg-fields input, .itinerary__transit-leg-fields select { @apply min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold normal-case tracking-normal text-slate-700 outline-none focus:border-emerald-600; }
+.itinerary__route-note { @apply text-[10px] leading-relaxed text-slate-600; }
 .itinerary__transit-leg-fields { @apply grid grid-cols-1 sm:grid-cols-3 gap-2; }
 .itinerary__connector { @apply absolute left-[19px] top-10 bottom-0 w-0.5 bg-slate-100 z-0; }
 .itinerary__activity-node-wrap { @apply relative z-10 flex flex-col items-center mt-1; }
@@ -115,7 +111,7 @@
 .itinerary__detail-price-result span { @apply block mt-1 font-normal text-slate-600; }
 .itinerary__detail-price-apply { @apply self-start rounded-xl border border-emerald-200 bg-white px-3 py-2 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100; }
 .itinerary__detail-note { @apply border-t border-slate-100 pt-3 text-[10px] leading-relaxed text-slate-400; }
-.itinerary__detail-transit, .itinerary__detail-day-pass { @apply rounded-2xl border border-slate-200 bg-slate-50 p-4 flex flex-col gap-3; }
+.itinerary__detail-transit { @apply rounded-2xl border border-slate-200 bg-slate-50 p-4 flex flex-col gap-3; }
 .itinerary__detail-transit-heading { @apply flex flex-wrap justify-between items-center gap-3; }
 .itinerary__detail-transit-heading h3 { @apply text-xs font-bold text-slate-800; }
 .itinerary__detail-transit-heading p { @apply mt-1 text-[10px] text-slate-500; }
