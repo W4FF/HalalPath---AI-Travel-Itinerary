@@ -12,6 +12,8 @@ interface AiChatRequest {
     budget?: number;
     availableFrom?: string;
     availableUntil?: string;
+    location?: string;
+    planningMode?: 'itinerary';
   };
 }
 
@@ -46,6 +48,7 @@ export async function requestAiSuggestions(request: AiChatRequest): Promise<AiCh
       Accept: 'application/json',
     },
     body: JSON.stringify(request),
+    signal: AbortSignal.timeout(50_000),
   });
 
   const result = (await response.json()) as AiChatResponse | { error?: string };

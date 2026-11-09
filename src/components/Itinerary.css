@@ -67,14 +67,6 @@
 .itinerary__map-label { @apply absolute bottom-4 left-4 bg-white/95 backdrop-blur-sm px-3.5 py-1.5 rounded-full shadow-md border border-slate-100 flex items-center gap-1.5; }
 .itinerary__map-pin { @apply w-3.5 h-3.5 text-emerald-700; }
 .itinerary__map-caption { @apply text-[10px] text-slate-800 font-bold uppercase tracking-wider; }
-.itinerary__suggestions { @apply bg-white rounded-3xl p-6 shadow-sm border border-slate-100 flex flex-col gap-4; }
-.itinerary__suggestions-heading { @apply font-bold text-xs uppercase tracking-widest text-slate-400 flex items-center gap-2 border-b border-slate-100 pb-3; }
-.itinerary__suggestions-icon { @apply w-4 h-4 text-amber-500; }
-.itinerary__suggestion-list { @apply flex flex-col gap-3; }
-.itinerary__suggestion { @apply flex gap-3 items-start; }
-.itinerary__suggestion-icon { @apply bg-slate-50 p-2.5 rounded-xl text-slate-600 border border-slate-100; }
-.itinerary__suggestion-title { @apply text-xs font-bold text-slate-800; }
-.itinerary__suggestion-copy { @apply text-[11px] text-slate-500 leading-relaxed mt-0.5; }
 .itinerary__delete-button { @apply ml-auto p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer; }
 .itinerary__add-options { @apply relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-3; }
 .itinerary__choice-button { @apply min-h-12 flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-xs font-bold text-slate-700 hover:border-emerald-600 hover:text-emerald-700 transition-colors cursor-pointer; }

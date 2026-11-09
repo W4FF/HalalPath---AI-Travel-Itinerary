@@ -2,9 +2,14 @@ import React, { useState, useEffect } from 'react';
 import './Dashboard.css';
 import { Clock, Wallet, Utensils, Phone, MapPin, Bell, Menu, Navigation, Check } from 'lucide-react';
 import { formatJapanDate, formatJapanTime, formatPrayerTime, getJapanDateKey, getNextPrayer, type PrayerTime } from '../utils/prayerTime';
+import { formatTripDate } from '../utils/itineraryDate';
 
 interface DashboardProps {
   userName: string;
+  tripDestination: string;
+  tripStartDate: string;
+  tripEndDate: string;
+  tripDayCount: number;
   onNavigateToTab: (tab: 'home' | 'explore' | 'itinerary' | 'ingredients') => void;
   onOpenPrayerTimes: () => void;
   onOpenBudgetAnalysis: () => void;
@@ -14,6 +19,10 @@ interface DashboardProps {
 
 export default function Dashboard({
   userName,
+  tripDestination,
+  tripStartDate,
+  tripEndDate,
+  tripDayCount,
   onNavigateToTab,
   onOpenPrayerTimes,
   onOpenBudgetAnalysis,
@@ -26,6 +35,11 @@ export default function Dashboard({
   const nextPrayer = getNextPrayer(prayerTimes, now);
   const nextPrayerTime = formatPrayerTime(nextPrayer?.time ?? '');
   const japanDateKey = getJapanDateKey(now);
+  const destinationLabel = !tripDestination
+    ? 'Japan'
+    : tripDestination.toLowerCase().includes('japan')
+      ? tripDestination
+      : `${tripDestination}, Japan`;
 
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 1000);
@@ -82,7 +96,7 @@ export default function Dashboard({
           {userName}
         </h2>
         <p className="dashboard__location">
-          Tokyo, Japan • Day 3 of 7 • Nov 14
+          {destinationLabel} · {tripDayCount} {tripDayCount === 1 ? 'day' : 'days'} · {formatTripDate(tripStartDate)} – {formatTripDate(tripEndDate)}
         </p>
       </section>
 

@@ -23,6 +23,7 @@ import ShareModal from './components/ShareModal';
 import AiChatAssistant from './components/AiChatAssistant';
 import ProfileMenu from './components/ProfileMenu';
 import IngredientChecker from './components/IngredientChecker';
+import TripSetup from './components/TripSetup';
 
 const DEFAULT_BUDGET_PLAN: BudgetPlan = {
   Food: 30000,
@@ -173,6 +174,14 @@ function sortActivitiesByTime(activities: Activity[]): Activity[] {
   return [...activities].sort((first, second) => getStartMinutes(first) - getStartMinutes(second));
 }
 
+function getTripDayCount(startDate: string, endDate: string): number {
+  const [startYear, startMonth, startDay] = startDate.split('-').map(Number);
+  const [endYear, endMonth, endDay] = endDate.split('-').map(Number);
+  const start = Date.UTC(startYear, startMonth - 1, startDay);
+  const end = Date.UTC(endYear, endMonth - 1, endDay);
+  return Math.max(1, Math.floor((end - start) / 86_400_000) + 1);
+}
+
 export default function App() {
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authStatus, setAuthStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -196,6 +205,9 @@ export default function App() {
   const [itineraryDayCount, setItineraryDayCount] = useState(3);
   const [selectedItineraryDay, setSelectedItineraryDay] = useState(1);
   const [tripStartDate, setTripStartDate] = useState(getTodayDateString);
+  const [tripEndDate, setTripEndDate] = useState(() => addDaysToDate(getTodayDateString(), 2));
+  const [tripDestination, setTripDestination] = useState('');
+  const [tripSetupComplete, setTripSetupComplete] = useState(false);
   const clearPendingItineraryPlace = useCallback(() => setPendingItineraryPlace(null), []);
   const [budgetPlan, setBudgetPlan] = useState<BudgetPlan>(() => {
     return DEFAULT_BUDGET_PLAN;
@@ -255,10 +267,15 @@ export default function App() {
       }
     };
 
+    const savedTripSetupComplete = readUserData(
+      'trip-setup-complete',
+      (value): value is boolean => typeof value === 'boolean',
+      false,
+    );
     const savedItinerary = readUserData(
       'itinerary',
       (value): value is Activity[] => Array.isArray(value) && value.every(isActivity),
-      INITIAL_ITINERARY,
+      savedTripSetupComplete ? INITIAL_ITINERARY : [],
     );
     setItinerary(savedItinerary.map((activity) => activity.transportEstimateSource === 'demo'
       ? {
@@ -290,7 +307,27 @@ export default function App() {
         ),
       ));
     }
-    setTripStartDate(readUserData('trip-start-date', isDateString, getTodayDateString()));
+    const savedTripStartDate = readUserData('trip-start-date', isDateString, getTodayDateString());
+    const savedTripEndDate = readUserData(
+      'trip-end-date',
+      isDateString,
+      addDaysToDate(savedTripStartDate, 2),
+    );
+    const validTripEndDate = savedTripEndDate >= savedTripStartDate
+      ? savedTripEndDate
+      : addDaysToDate(savedTripStartDate, 2);
+    setTripStartDate(savedTripStartDate);
+    setTripEndDate(validTripEndDate);
+    setTripDestination(readUserData(
+      'trip-destination',
+      (value): value is string => typeof value === 'string' && value.trim().length > 0,
+      '',
+    ));
+    setItineraryDayCount(Math.max(
+      getTripDayCount(savedTripStartDate, validTripEndDate),
+      savedItinerary.reduce((maximum, activity) => Math.max(maximum, activity.dayNumber ?? 1), 1),
+    ));
+    setTripSetupComplete(savedTripSetupComplete);
     setStorageReadyUserId(authUser.id);
   }, [authUser?.id]);
 
@@ -314,6 +351,16 @@ export default function App() {
       setBudgetStorageError('Your trip date could not be saved on this device.');
     }
   }, [authUser, tripStartDate, storageReadyUserId]);
+
+  useEffect(() => {
+    if (!authUser || storageReadyUserId !== authUser.id) return;
+    try {
+      window.localStorage.setItem(`halalpath:${authUser.id}:trip-end-date`, JSON.stringify(tripEndDate));
+    } catch (error) {
+      logError('Failed to save trip end date', error, 'App.tripEndDate');
+      setBudgetStorageError('Your trip end date could not be saved on this device.');
+    }
+  }, [authUser, tripEndDate, storageReadyUserId]);
 
   useEffect(() => {
     if (!authUser || storageReadyUserId !== authUser.id) return;
@@ -359,6 +406,10 @@ export default function App() {
       setSubScreen(null);
       setItinerary(INITIAL_ITINERARY);
       setTripStartDate(getTodayDateString());
+      setTripEndDate(addDaysToDate(getTodayDateString(), 2));
+      setTripDestination('');
+      setTripSetupComplete(false);
+      setItineraryDayCount(3);
       setBudgetPlan(DEFAULT_BUDGET_PLAN);
       setExpenses([]);
       setTransitOrigins({});
@@ -366,6 +417,30 @@ export default function App() {
       logError('Failed to sign out', error, 'App.handleSignOut');
       triggerNotification(error instanceof Error ? error.message : 'Could not sign out. Please try again.');
     }
+  };
+
+  const handleSaveTripDetails = (
+    destination: string,
+    startDate: string,
+    endDate: string,
+  ): string | null => {
+    if (!authUser) return 'Please sign in again to save your trip.';
+
+    try {
+      window.localStorage.setItem(`halalpath:${authUser.id}:trip-destination`, JSON.stringify(destination));
+      window.localStorage.setItem(`halalpath:${authUser.id}:trip-start-date`, JSON.stringify(startDate));
+      window.localStorage.setItem(`halalpath:${authUser.id}:trip-end-date`, JSON.stringify(endDate));
+    } catch (error) {
+      logError('Failed to save trip details', error, 'App.handleSaveTripDetails');
+      return 'Your trip details could not be saved on this device. Please try again.';
+    }
+
+    setTripStartDate(startDate);
+    setTripEndDate(endDate);
+    setTripDestination(destination);
+    setItineraryDayCount(getTripDayCount(startDate, endDate));
+    setSelectedItineraryDay(1);
+    return null;
   };
 
   // Open the manual itinerary form with the Explore place prefilled.
@@ -394,6 +469,26 @@ export default function App() {
       'Failed to add generated activities',
       'App.handleAddGeneratedActivities'
     );
+  };
+
+  const handleFinishTripSetup = (activities: Activity[] = []): string | null => {
+    if (!authUser) return 'Please sign in again to save your trip.';
+
+    try {
+      window.localStorage.setItem(`halalpath:${authUser.id}:trip-setup-complete`, JSON.stringify(true));
+    } catch (error) {
+      logError('Failed to finish trip setup', error, 'App.handleFinishTripSetup');
+      return 'Your trip setup could not be saved on this device. Please try again.';
+    }
+
+    setTripSetupComplete(true);
+    setActiveTab('itinerary');
+    setSelectedItineraryDay(1);
+    if (activities.length > 0) {
+      handleAddGeneratedActivities(activities);
+      setSelectedItineraryDay(1);
+    }
+    return null;
   };
 
   const handleUpdateActivity = (activityId: string, updates: Partial<Activity>) => {
@@ -529,6 +624,27 @@ export default function App() {
 
   if (!authUser || new URLSearchParams(window.location.search).has('reset')) {
     return <AuthScreen onAuthenticated={setAuthUser} />;
+  }
+
+  if (storageReadyUserId !== authUser.id) {
+    return (
+      <main className="auth-loading" aria-live="polite">
+        <LoaderCircle className="auth-loading__icon" />
+        <p>Loading your trip…</p>
+      </main>
+    );
+  }
+
+  if (!tripSetupComplete) {
+    return (
+      <TripSetup
+        initialDestination={tripDestination}
+        initialStartDate={tripStartDate}
+        initialEndDate={tripEndDate}
+        onSaveTrip={handleSaveTripDetails}
+        onFinish={handleFinishTripSetup}
+      />
+    );
   }
 
   // Render subscreen overlays if active
@@ -703,6 +819,10 @@ export default function App() {
         {activeTab === 'home' && (
           <Dashboard
             userName={authUser.username}
+            tripDestination={tripDestination}
+            tripStartDate={tripStartDate}
+            tripEndDate={tripEndDate}
+            tripDayCount={itineraryDayCount}
             onNavigateToTab={setActiveTab}
             onOpenPrayerTimes={() => setSubScreen('prayer-times')}
             onOpenBudgetAnalysis={() => setSubScreen('budget-analysis')}

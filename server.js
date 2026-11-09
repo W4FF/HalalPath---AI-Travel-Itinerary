@@ -78,22 +78,29 @@ app.post('/api/ai/chat', async (request, response) => {
     budget: Number.isFinite(budget) && budget >= 0 ? budget : undefined,
     availableFrom: typeof context.availableFrom === 'string' ? context.availableFrom : undefined,
     availableUntil: typeof context.availableUntil === 'string' ? context.availableUntil : undefined,
+    location: typeof context.location === 'string' ? context.location.slice(0, 120) : undefined,
+    planningMode: context.planningMode === 'itinerary' ? 'itinerary' : undefined,
   };
   const conversation = history
     .map(({ sender, text }) => `${sender === 'user' ? 'Traveler' : 'Consultant'}: ${text}`)
     .join('\n');
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const result = await ai.models.generateContent({
+    const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 22_000 } });
+    const generationRequest = {
       model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
       contents: [
         'You are HalalPath, a careful Muslim-friendly travel consultant. Answer the traveler naturally and helpfully.',
-        'When useful, suggest up to five itinerary activities based on the traveler’s request and planner context.',
+        plannerContext.planningMode === 'itinerary'
+          ? 'The traveler explicitly asked for an itinerary draft. Always return 3 to 5 concrete activities in suggestions; do not return an empty suggestions list. If exact prices are uncertain, use costAmount 0 and costLabel "Check venue".'
+          : 'When useful, suggest up to five itinerary activities based on the traveler’s request and planner context.',
         'Use only the requested categories; do not add sightseeing, food, or prayer stops unless relevant to the request.',
         'Do not claim a restaurant is halal-certified or a venue is open now unless the traveler supplied that fact. Clearly advise travelers to confirm halal status, prayer times, opening hours, travel time, and prices.',
         'Never invent precise prices. Use costAmount 0 and costLabel "Check venue" when a reliable estimate is unavailable.',
-        'Use the supplied location if present; otherwise assume Osaka, Japan. If uncertain about a venue, do not recommend it.',
+        plannerContext.location
+          ? `Use this trip location: ${plannerContext.location}.`
+          : 'Use the supplied location if present; otherwise assume Osaka, Japan.',
+        'If a specific venue is uncertain, suggest a well-known place in the requested area instead of omitting the activity.',
         `Planner context: ${JSON.stringify(plannerContext)}`,
         conversation ? `Previous conversation:\n${conversation}` : '',
         `Current request: ${message.trim()}`,
@@ -138,7 +145,24 @@ app.post('/api/ai/chat', async (request, response) => {
           required: ['reply', 'suggestions'],
         },
       },
-    });
+    };
+    let result;
+    try {
+      result = await ai.models.generateContent(generationRequest);
+    } catch (error) {
+      const errorStatus = typeof error === 'object' && error !== null && 'status' in error
+        ? Number(error.status)
+        : 0;
+      const errorMessage = error instanceof Error ? error.message.toLowerCase() : '';
+      const isTemporaryFailure = [503, 504].includes(errorStatus)
+        || errorMessage.includes('deadline_exceeded')
+        || errorMessage.includes('timed out')
+        || errorMessage.includes('timeout');
+      if (!isTemporaryFailure) throw error;
+
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      result = await ai.models.generateContent(generationRequest);
+    }
 
     if (!result.text) {
       throw new Error('Gemini returned an empty response.');
@@ -183,7 +207,31 @@ app.post('/api/ai/chat', async (request, response) => {
     response.json({ reply: generated.reply.slice(0, 3000), suggestions });
   } catch (error) {
     console.error('AI travel consultant request failed:', error);
-    response.status(502).json({ error: 'The AI service could not create suggestions. Please try again.' });
+    const errorStatus = typeof error === 'object' && error !== null && 'status' in error
+      ? String(error.status).toUpperCase()
+      : '';
+    const errorMessage = error instanceof Error ? error.message.toLowerCase() : '';
+    const errorDetails = `${errorStatus} ${errorMessage}`;
+    const message = errorStatus === '429'
+      || errorDetails.includes('quota')
+      || errorDetails.includes('resource_exhausted')
+      ? 'Gemini is at its request limit right now. Please wait a bit and try again.'
+      : errorStatus === '401'
+        || errorStatus === '403'
+        || errorDetails.includes('unauthenticated')
+        || errorDetails.includes('permission_denied')
+        ? 'Gemini could not access the configured model. Check the API key and model permissions.'
+        : errorStatus === '404'
+          || errorDetails.includes('model not found')
+          ? 'The configured Gemini model was not found. Check GEMINI_MODEL in .env.local.'
+          : errorStatus === '503'
+            || errorStatus === '504'
+            || errorDetails.includes('deadline_exceeded')
+            || errorDetails.includes('timeout')
+            || errorDetails.includes('timed out')
+            ? 'Gemini is taking too long to build your plan. Please try again in a moment.'
+            : 'Gemini could not create suggestions. Check the server log and try again.';
+    response.status(502).json({ error: message });
   }
 });
 

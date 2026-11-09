@@ -1199,27 +1199,6 @@ export default function Itinerary({
           </div>
         </div>
 
-        {/* Smart Recommendations */}
-        <div className="itinerary__suggestions">
-          <h3 className="itinerary__suggestions-heading">
-            <Sparkles className="itinerary__suggestions-icon" /> Smart Suggestions
-          </h3>
-          <ul className="itinerary__suggestion-list">
-            <li className="itinerary__suggestion">
-              <div className="itinerary__suggestion-icon">
-                🚄
-              </div>
-              <div>
-                <h4 className="itinerary__suggestion-title">
-                  Purchase ICOCA Transit Card
-                </h4>
-                <p className="itinerary__suggestion-copy">
-                  Highly recommended for smooth transit between Namba Mosque and Osaka Castle. Saves up to 10 minutes.
-                </p>
-              </div>
-            </li>
-          </ul>
-        </div>
       </div>
     </div>
   );
