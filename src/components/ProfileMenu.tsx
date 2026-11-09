@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, LogOut, Trash2, UserRound } from 'lucide-react';
+import { Camera, Clock3, LogOut, MapPin, Trash2, UserRound, X } from 'lucide-react';
 import { AuthUser } from '../types/auth';
+import { SavedTrip } from '../types';
 import { updateAvatar } from '../utils/authService';
 import './ProfileMenu.css';
 
 interface ProfileMenuProps {
   user: AuthUser;
+  savedTrips: SavedTrip[];
   onUserUpdated: (user: AuthUser) => void;
+  onOpenSavedTrip: (trip: SavedTrip) => void;
+  onDeleteSavedTrip: (tripId: string) => void;
   onSignOut: () => void;
 }
 
@@ -42,7 +46,14 @@ async function compressAvatar(file: File): Promise<string> {
   }
 }
 
-export default function ProfileMenu({ user, onUserUpdated, onSignOut }: ProfileMenuProps) {
+export default function ProfileMenu({
+  user,
+  savedTrips,
+  onUserUpdated,
+  onOpenSavedTrip,
+  onDeleteSavedTrip,
+  onSignOut,
+}: ProfileMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState('');
@@ -109,50 +120,105 @@ export default function ProfileMenu({ user, onUserUpdated, onSignOut }: ProfileM
           : <UserRound className="app-icon" />}
       </button>
       {isOpen && (
-        <div className="profile-menu__panel">
-          <div className="profile-menu__identity">
-            <span className="profile-menu__avatar">
-              {user.avatarDataUrl
-                ? <img src={user.avatarDataUrl} alt="" />
-                : user.username.slice(0, 1).toUpperCase()}
-            </span>
-            <span className="profile-menu__details">
-              <strong>{user.username}</strong>
-              <span>{user.email}</span>
-            </span>
-          </div>
-          <input
-            ref={uploadRef}
-            className="profile-menu__file-input"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(event) => { void handleAvatarChange(event); }}
-          />
-          <button
-            type="button"
-            className="profile-menu__action"
-            disabled={isUploading}
-            onClick={() => uploadRef.current?.click()}
+        <div className="profile-menu__backdrop" onClick={() => setIsOpen(false)}>
+          <section
+            className="profile-menu__dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="profile-menu-title"
+            onClick={(event) => event.stopPropagation()}
           >
-            <Camera aria-hidden="true" />
-            {isUploading ? 'Saving…' : user.avatarDataUrl ? 'Change photo' : 'Add profile photo'}
-          </button>
-          {user.avatarDataUrl && (
+            <header className="profile-menu__dialog-header">
+              <div className="profile-menu__identity">
+                <span className="profile-menu__avatar">
+                  {user.avatarDataUrl
+                    ? <img src={user.avatarDataUrl} alt="" />
+                    : user.username.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="profile-menu__details">
+                  <strong id="profile-menu-title">{user.username}</strong>
+                  <span>{user.email}</span>
+                </span>
+              </div>
+              <button type="button" className="profile-menu__close" aria-label="Close profile" onClick={() => setIsOpen(false)}>
+                <X aria-hidden="true" />
+              </button>
+            </header>
+
+            <section className="profile-menu__trips" aria-labelledby="profile-menu-trips-title">
+              <div className="profile-menu__trips-heading">
+                <div>
+                  <h2 id="profile-menu-trips-title">Saved trips</h2>
+                  <p>Your saved itineraries are ready whenever you are.</p>
+                </div>
+                <span>{savedTrips.length}</span>
+              </div>
+              {savedTrips.length === 0 ? (
+                <p className="profile-menu__empty">No saved trips yet. Save your itinerary to find it here.</p>
+              ) : (
+                <div className="profile-menu__trip-list">
+                  {savedTrips.map((trip) => (
+                    <article className="profile-menu__trip" key={trip.id}>
+                      <button
+                        type="button"
+                        className="profile-menu__trip-open"
+                        onClick={() => onOpenSavedTrip(trip)}
+                      >
+                        <strong>{trip.destination || 'Japan trip'}</strong>
+                        <span><MapPin aria-hidden="true" /> {trip.dayCount} {trip.dayCount === 1 ? 'day' : 'days'} · {trip.activities.length} {trip.activities.length === 1 ? 'stop' : 'stops'}</span>
+                        <span><Clock3 aria-hidden="true" /> Saved {new Date(trip.savedAt).toLocaleDateString()}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="profile-menu__trip-delete"
+                        aria-label={`Delete saved trip to ${trip.destination || 'Japan'}`}
+                        onClick={() => {
+                          if (window.confirm(`Delete the saved trip to ${trip.destination || 'Japan'}?`)) {
+                            onDeleteSavedTrip(trip.id);
+                          }
+                        }}
+                      >
+                        <Trash2 aria-hidden="true" />
+                      </button>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <input
+              ref={uploadRef}
+              className="profile-menu__file-input"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(event) => { void handleAvatarChange(event); }}
+            />
             <button
               type="button"
-              className="profile-menu__action profile-menu__action--remove"
+              className="profile-menu__action"
               disabled={isUploading}
-              onClick={() => { void handleRemoveAvatar(); }}
+              onClick={() => uploadRef.current?.click()}
             >
-              <Trash2 aria-hidden="true" />
-              Remove photo
+              <Camera aria-hidden="true" />
+              {isUploading ? 'Saving…' : user.avatarDataUrl ? 'Change photo' : 'Add profile photo'}
             </button>
-          )}
-          {error && <p className="profile-menu__error" role="alert">{error}</p>}
-          <button type="button" className="profile-menu__sign-out" onClick={onSignOut}>
-            <LogOut aria-hidden="true" />
-            Sign out
-          </button>
+            {user.avatarDataUrl && (
+              <button
+                type="button"
+                className="profile-menu__action profile-menu__action--remove"
+                disabled={isUploading}
+                onClick={() => { void handleRemoveAvatar(); }}
+              >
+                <Trash2 aria-hidden="true" />
+                Remove photo
+              </button>
+            )}
+            {error && <p className="profile-menu__error" role="alert">{error}</p>}
+            <button type="button" className="profile-menu__sign-out" onClick={onSignOut}>
+              <LogOut aria-hidden="true" />
+              Sign out
+            </button>
+          </section>
         </div>
       )}
     </div>

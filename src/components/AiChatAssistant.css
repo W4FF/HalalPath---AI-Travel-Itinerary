@@ -53,12 +53,21 @@
 .ai-chat__suggestions { @apply bg-white border border-emerald-100 rounded-2xl p-4 flex flex-col gap-3 shadow-sm; }
 .ai-chat__suggestions h3 { @apply flex flex-col gap-1 text-sm font-bold text-slate-800; }
 .ai-chat__suggestions h3 span { @apply text-[10px] font-medium text-slate-400; }
-.ai-chat__suggestion-choice { @apply flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3 cursor-pointer hover:border-emerald-300; }
+.ai-chat__suggestion-hint { @apply text-[10px] text-slate-500; }
+.ai-chat__suggestion-choice { @apply flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 hover:border-emerald-300; }
+.ai-chat__suggestion-choice[draggable="true"] { cursor: grab; }
+.ai-chat__suggestion-choice--dragging { @apply opacity-50; }
+.ai-chat__suggestion-grip { @apply mt-1 h-4 w-4 shrink-0 text-slate-400; }
 .ai-chat__suggestion-choice input { @apply mt-1 accent-emerald-700; }
 .ai-chat__suggestion-details { @apply flex flex-col gap-1 text-[10px] leading-relaxed text-slate-500; }
 .ai-chat__suggestion-details strong { @apply text-xs text-slate-800; }
 .ai-chat__suggestion-details b { @apply text-amber-700; }
 .ai-chat__suggestion-time { @apply font-bold uppercase tracking-wider text-emerald-700; }
+.ai-chat__suggestion-time-fields { @apply mt-1 flex flex-wrap items-end gap-2; }
+.ai-chat__suggestion-time-fields label { @apply flex flex-col gap-1 text-[9px] font-bold uppercase tracking-wider text-slate-500; }
+.ai-chat__suggestion-time-fields input { @apply rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] text-slate-700; }
+.ai-chat__suggestion-time-fields button { @apply rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-emerald-50 disabled:opacity-40; }
+.ai-chat__suggestion-time-fields button svg { @apply h-3.5 w-3.5; }
 .ai-chat__suggestion-actions { @apply flex flex-wrap gap-2 pt-1; }
 .ai-chat__suggestion-actions button { @apply inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-3 py-2 text-[10px] font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50; }
 .ai-chat__planner-error { @apply text-xs font-semibold text-red-600; }

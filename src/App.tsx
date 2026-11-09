@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import './App.css';
-import { Home, Compass, Calendar, Menu, Bell, Sparkles, X, Heart, Shield, HelpCircle, Check, Share2, LoaderCircle, ScanLine } from 'lucide-react';
+import { Home, Compass, Calendar, MapPin, Menu, Bell, Sparkles, X, Heart, Shield, HelpCircle, Check, Share2, LoaderCircle, ScanLine } from 'lucide-react';
 import { INITIAL_ITINERARY } from './data';
-import { Place, Activity, BudgetPlan, TransitOrigin, Expense } from './types';
+import { Place, Activity, BudgetPlan, TransitOrigin, Expense, SavedTrip } from './types';
 import { AuthUser } from './types/auth';
 import { logError, safeSync } from './utils/errorHandler';
 import { getCurrentUser, signOut } from './utils/authService';
@@ -142,6 +142,23 @@ function isTransitOrigins(value: unknown): value is Record<number, TransitOrigin
   );
 }
 
+function isSavedTrip(value: unknown): value is SavedTrip {
+  if (typeof value !== 'object' || value === null) return false;
+  const trip = value as Record<string, unknown>;
+  return typeof trip.id === 'string'
+    && typeof trip.destination === 'string'
+    && isDateString(trip.startDate)
+    && isDateString(trip.endDate)
+    && trip.endDate >= trip.startDate
+    && Number.isInteger(trip.dayCount)
+    && Number(trip.dayCount) >= 1
+    && Array.isArray(trip.activities)
+    && trip.activities.every(isActivity)
+    && isTransitOrigins(trip.transitOrigins)
+    && typeof trip.savedAt === 'string'
+    && Number.isFinite(Date.parse(trip.savedAt));
+}
+
 interface LegacyDayPassPlan {
   name: string;
   price: string;
@@ -222,6 +239,7 @@ export default function App() {
   const [transitOrigins, setTransitOrigins] = useState<Record<number, TransitOrigin>>(() => {
     return {};
   });
+  const [savedTrips, setSavedTrips] = useState<SavedTrip[]>([]);
   const [budgetStorageError, setBudgetStorageError] = useState('');
 
   useEffect(() => {
@@ -323,6 +341,11 @@ export default function App() {
       (value): value is string => typeof value === 'string' && value.trim().length > 0,
       '',
     ));
+    setSavedTrips(readUserData(
+      'saved-trips',
+      (value): value is SavedTrip[] => Array.isArray(value) && value.every(isSavedTrip),
+      [],
+    ));
     setItineraryDayCount(Math.max(
       getTripDayCount(savedTripStartDate, validTripEndDate),
       savedItinerary.reduce((maximum, activity) => Math.max(maximum, activity.dayNumber ?? 1), 1),
@@ -409,6 +432,7 @@ export default function App() {
       setTripEndDate(addDaysToDate(getTodayDateString(), 2));
       setTripDestination('');
       setTripSetupComplete(false);
+      setSavedTrips([]);
       setItineraryDayCount(3);
       setBudgetPlan(DEFAULT_BUDGET_PLAN);
       setExpenses([]);
@@ -491,6 +515,111 @@ export default function App() {
     return null;
   };
 
+  const handleDeleteItineraryDay = (day: number) => {
+    if (itineraryDayCount <= 1) return;
+    const activitiesOnDay = itinerary.filter((activity) => (activity.dayNumber ?? 1) === day).length;
+    const confirmation = activitiesOnDay > 0
+      ? `Delete Day ${day} and its ${activitiesOnDay} ${activitiesOnDay === 1 ? 'activity' : 'activities'}? Later days will move up one day.`
+      : `Delete empty Day ${day}? Later days will move up one day.`;
+    if (!window.confirm(confirmation)) return;
+
+    const nextDayCount = itineraryDayCount - 1;
+    setItinerary((current) => current
+      .filter((activity) => (activity.dayNumber ?? 1) !== day)
+      .map((activity) => {
+        const activityDay = activity.dayNumber ?? 1;
+        return activityDay > day ? { ...activity, dayNumber: activityDay - 1 } : activity;
+      }));
+    setTransitOrigins((current) => {
+      const updated: Record<number, TransitOrigin> = {};
+      Object.entries(current).forEach(([dayKey, origin]) => {
+        const originDay = Number(dayKey);
+        if (originDay < day) updated[originDay] = origin;
+        if (originDay > day) updated[originDay - 1] = origin;
+      });
+      return updated;
+    });
+    setItineraryDayCount(nextDayCount);
+    setTripEndDate(addDaysToDate(tripStartDate, nextDayCount - 1));
+    setSelectedItineraryDay(Math.min(selectedItineraryDay > day ? selectedItineraryDay - 1 : selectedItineraryDay, nextDayCount));
+  };
+
+  const handleSaveCurrentTrip = () => {
+    if (!authUser) return;
+    const savedTrip: SavedTrip = {
+      id: `${Date.now()}`,
+      destination: tripDestination,
+      startDate: tripStartDate,
+      endDate: tripEndDate,
+      dayCount: itineraryDayCount,
+      activities: itinerary,
+      transitOrigins,
+      savedAt: new Date().toISOString(),
+    };
+    const updatedTrips = [savedTrip, ...savedTrips];
+    try {
+      window.localStorage.setItem(`halalpath:${authUser.id}:saved-trips`, JSON.stringify(updatedTrips));
+      setSavedTrips(updatedTrips);
+      triggerNotification('Trip saved to your profile.');
+    } catch (error) {
+      logError('Failed to save trip snapshot', error, 'App.handleSaveCurrentTrip');
+      triggerNotification('Could not save this trip on this device. Try removing an older saved trip.');
+    }
+  };
+
+  const handleOpenSavedTrip = (trip: SavedTrip) => {
+    if (!authUser) return;
+    try {
+      window.localStorage.setItem(`halalpath:${authUser.id}:trip-setup-complete`, JSON.stringify(true));
+    } catch (error) {
+      logError('Failed to reopen saved trip', error, 'App.handleOpenSavedTrip');
+      triggerNotification('Could not open this saved trip. Please try again.');
+      return;
+    }
+    setItinerary(trip.activities);
+    setTripDestination(trip.destination);
+    setTripStartDate(trip.startDate);
+    setTripEndDate(trip.endDate);
+    setItineraryDayCount(Math.max(
+      trip.dayCount,
+      trip.activities.reduce((maximum, activity) => Math.max(maximum, activity.dayNumber ?? 1), 1),
+    ));
+    setTransitOrigins(trip.transitOrigins);
+    setSelectedItineraryDay(1);
+    setTripSetupComplete(true);
+    setActiveTab('itinerary');
+    setSubScreen(null);
+    setShowAiConsultant(false);
+  };
+
+  const handleDeleteSavedTrip = (tripId: string) => {
+    if (!authUser) return;
+    const updatedTrips = savedTrips.filter((trip) => trip.id !== tripId);
+    try {
+      window.localStorage.setItem(`halalpath:${authUser.id}:saved-trips`, JSON.stringify(updatedTrips));
+      setSavedTrips(updatedTrips);
+    } catch (error) {
+      logError('Failed to delete saved trip', error, 'App.handleDeleteSavedTrip');
+      triggerNotification('Could not delete the saved trip. Please try again.');
+    }
+  };
+
+  const handleOpenTripSetup = () => {
+    if (!authUser) return;
+    try {
+      window.localStorage.setItem(`halalpath:${authUser.id}:trip-setup-complete`, JSON.stringify(false));
+    } catch (error) {
+      logError('Failed to reopen trip setup', error, 'App.handleOpenTripSetup');
+      triggerNotification('Trip setup could not be opened. Please try again.');
+      return;
+    }
+
+    setShowSidebar(false);
+    setSubScreen(null);
+    setShowAiConsultant(false);
+    setTripSetupComplete(false);
+  };
+
   const handleUpdateActivity = (activityId: string, updates: Partial<Activity>) => {
     safeSync(
       () => {
@@ -512,6 +641,7 @@ export default function App() {
     activities: Activity[],
     startDate: string,
     costHandling: 'planned' | 'spent',
+    metadata?: { destination: string; endDate: string; transitOrigins: Record<number, TransitOrigin> },
   ) => {
     safeSync(
       () => {
@@ -520,6 +650,13 @@ export default function App() {
         const highestDay = activities.reduce((maximum, activity) =>
           Math.max(maximum, activity.dayNumber ?? 1), 1);
         setItineraryDayCount(highestDay);
+        setTripEndDate(metadata?.endDate ?? addDaysToDate(startDate, highestDay - 1));
+        if (metadata) {
+          setTripDestination(metadata.destination);
+          setTransitOrigins(metadata.transitOrigins);
+        } else {
+          setTransitOrigins({});
+        }
         setSelectedItineraryDay(1);
 
         const totals: BudgetPlan = {
@@ -718,11 +855,12 @@ export default function App() {
         </div>
 
         <div className="app-header__actions">
-          {activeTab === 'itinerary' && (
+          {(activeTab === 'itinerary' || activeTab === 'home') && (
             <button
               onClick={() => setShowShareModal(true)}
               className="app-icon-button app-icon-button--share"
-              title="Share Itinerary"
+              title="Export or import itinerary"
+              aria-label="Export or import itinerary"
             >
               <Share2 className="app-icon" />
             </button>
@@ -746,7 +884,10 @@ export default function App() {
           </button>
           <ProfileMenu
             user={authUser}
+            savedTrips={savedTrips}
             onUserUpdated={setAuthUser}
+            onOpenSavedTrip={handleOpenSavedTrip}
+            onDeleteSavedTrip={handleDeleteSavedTrip}
             onSignOut={() => { void handleSignOut(); }}
           />
         </div>
@@ -780,6 +921,15 @@ export default function App() {
                   HalalPath supports strict Halal requirements, Hanafi calculation school prayer logs, and custom-styled local discoveries in Osaka & Tokyo.
                 </p>
               </div>
+
+              <button
+                type="button"
+                onClick={handleOpenTripSetup}
+                className="sidebar-link"
+              >
+                <span>Change trip destinations</span>
+                <MapPin className="sidebar-icon" />
+              </button>
 
               <a
                 href="#quickqibla"
@@ -838,6 +988,7 @@ export default function App() {
         {activeTab === 'itinerary' && (
           <Itinerary
             itinerary={itinerary}
+            tripDestination={tripDestination}
             pendingPlace={pendingItineraryPlace}
             onPendingPlaceHandled={clearPendingItineraryPlace}
             onImportFile={handleImportItinerary}
@@ -853,6 +1004,7 @@ export default function App() {
               setItineraryDayCount(newDay);
               setSelectedItineraryDay(newDay);
             }}
+            onDeleteDay={handleDeleteItineraryDay}
             onAddActivity={(activity) => handleAddGeneratedActivities([activity])}
             onDeleteActivity={handleDeleteActivity}
             onUpdateActivity={handleUpdateActivity}
@@ -867,6 +1019,7 @@ export default function App() {
             onOpenAlternatives={() => setSubScreen('alternatives')}
             onOpenAiConsultant={() => setShowAiConsultant(true)}
             onOpenShareModal={() => setShowShareModal(true)}
+            onSaveTrip={handleSaveCurrentTrip}
           />
         )}
 
@@ -889,13 +1042,22 @@ export default function App() {
           <AiChatAssistant
             onBack={() => setShowAiConsultant(false)}
             onAddGeneratedActivities={handleAddGeneratedActivities}
+            tripDestination={tripDestination}
           />
         </div>
       )}
 
       {/* Share Modal Dialog Overlay */}
       {showShareModal && (
-        <ShareModal onClose={() => setShowShareModal(false)} />
+        <ShareModal
+          onClose={() => setShowShareModal(false)}
+          destination={tripDestination}
+          startDate={tripStartDate}
+          endDate={tripEndDate}
+          activities={itinerary}
+          transitOrigins={transitOrigins}
+          onImportFile={handleImportItinerary}
+        />
       )}
 
       {/* Bottom Global Navigation Tab Bar */}

@@ -4,6 +4,7 @@ import { Activity } from '../types';
 import { requestAiSuggestions } from '../utils/aiService';
 import { addDaysToDate, formatTripDate, getTodayDateString } from '../utils/itineraryDate';
 import { logError } from '../utils/errorHandler';
+import { splitTripDestinations } from '../utils/tripDestinations';
 import './TripSetup.css';
 
 interface TripSetupProps {
@@ -52,7 +53,8 @@ export default function TripSetup({
   onFinish,
 }: TripSetupProps) {
   const [screen, setScreen] = useState<'destination' | 'choice' | 'ai'>('destination');
-  const [destination, setDestination] = useState(initialDestination);
+  const [selectedDestinations, setSelectedDestinations] = useState(() => splitTripDestinations(initialDestination));
+  const [destinationInput, setDestinationInput] = useState('');
   const [startDate, setStartDate] = useState(initialStartDate || getTodayDateString());
   const [endDate, setEndDate] = useState(initialEndDate || addDaysToDate(getTodayDateString(), 2));
   const [mapSearchDestination, setMapSearchDestination] = useState(initialDestination);
@@ -63,14 +65,15 @@ export default function TripSetup({
   const [availableFrom, setAvailableFrom] = useState('09:00');
   const [availableUntil, setAvailableUntil] = useState('18:00');
   const [suggestions, setSuggestions] = useState<Activity[]>([]);
+  const [isUsingFallbackPlan, setIsUsingFallbackPlan] = useState(false);
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
   useEffect(() => {
-    const timeout = window.setTimeout(() => setMapSearchDestination(destination.trim()), 350);
+    const timeout = window.setTimeout(() => setMapSearchDestination(selectedDestinations.join(' to ')), 350);
     return () => window.clearTimeout(timeout);
-  }, [destination]);
+  }, [selectedDestinations]);
 
   const mapDestination = mapSearchDestination || 'Japan';
   const mapUrl = `https://maps.google.com/maps?q=${encodeURIComponent(`${mapDestination}, Japan`)}&z=6&output=embed`;
@@ -82,9 +85,9 @@ export default function TripSetup({
     event.preventDefault();
     if (isSaving) return;
 
-    const selectedDestination = destination.trim();
-    if (!selectedDestination) {
-      setError('Pick a place in Japan first.');
+    const destinations = selectedDestinations.map((item) => item.trim()).filter(Boolean);
+    if (destinations.length === 0) {
+      setError('Pick at least one place in Japan first.');
       return;
     }
     if (endDate < startDate) {
@@ -94,7 +97,7 @@ export default function TripSetup({
 
     setError('');
     setIsSaving(true);
-    const saveError = onSaveTrip(selectedDestination, startDate, endDate);
+    const saveError = onSaveTrip(destinations.join(' · '), startDate, endDate);
     if (saveError) {
       setError(saveError);
       setIsSaving(false);
@@ -103,6 +106,21 @@ export default function TripSetup({
 
     setIsSaving(false);
     setScreen('choice');
+  };
+
+  const toggleDestination = (place: string) => {
+    setSelectedDestinations((current) => current.includes(place)
+      ? current.filter((item) => item !== place)
+      : [...current, place]);
+    setSuggestions([]);
+  };
+
+  const addCustomDestination = () => {
+    const place = destinationInput.trim();
+    if (!place || selectedDestinations.some((item) => item.toLowerCase() === place.toLowerCase())) return;
+    setSelectedDestinations((current) => [...current, place]);
+    setDestinationInput('');
+    setSuggestions([]);
   };
 
   const finishPlan = (activities?: Activity[]) => {
@@ -145,7 +163,7 @@ export default function TripSetup({
       ? interests.join(', ')
       : 'famous sightseeing spots and halal-friendly food';
     const message = [
-      `Make me a first-draft ${tripDayCount}-day itinerary for ${destination}, Japan, from ${formatTripDate(startDate)} to ${formatTripDate(endDate)}.`,
+      `Make me a first-draft ${tripDayCount}-day itinerary for ${selectedDestinations.join(', ')}, Japan, from ${formatTripDate(startDate)} to ${formatTripDate(endDate)}.`,
       `My interests: ${focus}.`,
       `Keep the total suggested activities within about ¥${Number(dailyBudget).toLocaleString()} per day, when possible.`,
       'Give me 3 to 5 concrete suggestions with time slots. Spread them across the trip days, suggest well-known places, and do not claim a restaurant is halal-certified.',
@@ -154,6 +172,7 @@ export default function TripSetup({
     setError('');
     setIsGenerating(true);
     setSuggestions([]);
+    setIsUsingFallbackPlan(false);
     try {
       const result = await requestAiSuggestions({
         message,
@@ -162,8 +181,9 @@ export default function TripSetup({
           budget: Number(dailyBudget),
           availableFrom,
           availableUntil,
-          location: `${destination}, Japan`,
+          location: `${selectedDestinations.join(', ')}, Japan`,
           planningMode: 'itinerary',
+          tripDays: tripDayCount,
         },
       });
 
@@ -172,6 +192,7 @@ export default function TripSetup({
         return;
       }
 
+      setIsUsingFallbackPlan(result.isFallback === true);
       setSuggestions(result.suggestions.map((activity, index) => ({
         ...activity,
         dayNumber: activity.dayNumber ?? Math.min(
@@ -180,6 +201,7 @@ export default function TripSetup({
         ),
       })));
     } catch (requestError) {
+      setIsUsingFallbackPlan(false);
       logError('Failed to generate onboarding itinerary', requestError, 'TripSetup.generatePlan');
       setError(requestError instanceof DOMException && requestError.name === 'TimeoutError'
         ? 'That’s taking a little longer than usual. Give it another go in a moment.'
@@ -217,36 +239,65 @@ export default function TripSetup({
             <div className="trip-setup__intro">
               <p className="trip-setup__eyebrow">Let’s plan your Japan trip</p>
               <h1 id="trip-setup-title">Where to?</h1>
-              <p>Pick a place and dates. We’ll take it from there.</p>
+              <p>Pick one or more places and dates. We’ll help you plan the route.</p>
             </div>
 
             <form className="trip-setup__form" onSubmit={handleSaveTrip}>
               <div className="trip-setup__field">
-                <label htmlFor="trip-destination">Choose a place in Japan</label>
-                <input
-                  id="trip-destination"
-                  list="japan-destinations"
-                  value={destination}
-                  onChange={(event) => setDestination(event.target.value)}
-                  placeholder="Search a city or area"
-                  autoComplete="off"
-                  required
-                />
-                <datalist id="japan-destinations">
-                  {JAPAN_DESTINATIONS.map((place) => <option key={place} value={place} />)}
-                </datalist>
+                <span>Choose places in Japan</span>
                 <div className="trip-setup__destinations" aria-label="Popular destinations">
-                  {JAPAN_DESTINATIONS.slice(0, 5).map((place) => (
+                  {JAPAN_DESTINATIONS.map((place) => (
                     <button
-                      className={`trip-setup__destination-chip ${destination === place ? 'trip-setup__destination-chip--selected' : ''}`}
+                      aria-pressed={selectedDestinations.includes(place)}
+                      className={`trip-setup__destination-chip ${selectedDestinations.includes(place) ? 'trip-setup__destination-chip--selected' : ''}`}
                       key={place}
-                      onClick={() => setDestination(place)}
+                      onClick={() => toggleDestination(place)}
                       type="button"
                     >
+                      {selectedDestinations.includes(place) && <Check aria-hidden="true" />}
                       {place}
                     </button>
                   ))}
                 </div>
+                <div className="trip-setup__custom-interest">
+                  <input
+                    aria-label="Add another destination in Japan"
+                    value={destinationInput}
+                    onChange={(event) => setDestinationInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        addCustomDestination();
+                      }
+                    }}
+                    placeholder="Add another city or area"
+                    maxLength={80}
+                  />
+                  <button
+                    aria-label="Add destination"
+                    className="trip-setup__add-tag"
+                    disabled={!destinationInput.trim()}
+                    onClick={addCustomDestination}
+                    type="button"
+                  >
+                    <Plus aria-hidden="true" /> Add
+                  </button>
+                </div>
+                {selectedDestinations.length > 0 && (
+                  <div className="trip-setup__destinations" aria-label="Selected trip destinations">
+                    {selectedDestinations.map((place) => (
+                      <button
+                        aria-label={`Remove ${place}`}
+                        className="trip-setup__destination-chip trip-setup__destination-chip--selected"
+                        key={place}
+                        onClick={() => toggleDestination(place)}
+                        type="button"
+                      >
+                        <X aria-hidden="true" /> {place}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="trip-setup__map-wrap">
@@ -316,7 +367,7 @@ export default function TripSetup({
               <ArrowLeft aria-hidden="true" /> Back to trip details
             </button>
             <div className="trip-setup__intro">
-              <p className="trip-setup__eyebrow">Nice, {destination} sounds fun</p>
+              <p className="trip-setup__eyebrow">Nice, {selectedDestinations.join(' · ')} sounds fun</p>
               <h1 id="trip-setup-title">How do you wanna plan?</h1>
               <p>{formatTripDate(startDate)} – {formatTripDate(endDate)} · {tripDayCount} {tripDayCount === 1 ? 'day' : 'days'} to explore.</p>
             </div>
@@ -351,7 +402,7 @@ export default function TripSetup({
             <div className="trip-setup__intro">
               <p className="trip-setup__eyebrow">Make it your kind of trip</p>
               <h1 id="trip-setup-title">What are you into?</h1>
-              <p>Pick whatever sounds good. We’ll put together a first draft for {destination}.</p>
+              <p>Pick whatever sounds good. We’ll put together a first draft across {selectedDestinations.join(', ')}.</p>
             </div>
 
             <form className="trip-setup__ai-form" onSubmit={generatePlan}>
@@ -461,7 +512,9 @@ export default function TripSetup({
               <section className="trip-setup__suggestions" aria-label="AI itinerary preview">
                 <div className="trip-setup__suggestions-heading">
                   <div>
-                    <p className="trip-setup__eyebrow">Your first draft</p>
+                    <p className="trip-setup__eyebrow">
+                      {isUsingFallbackPlan ? 'Local sample plan · Gemini unavailable' : 'Your first draft'}
+                    </p>
                     <h2>Here’s a little trip inspo</h2>
                   </div>
                   <span>{suggestions.length} ideas</span>
@@ -492,7 +545,11 @@ export default function TripSetup({
                   {isSaving ? 'Saving your plan…' : 'Looks good, add it to my itinerary'}
                   {!isSaving && <ArrowRight aria-hidden="true" />}
                 </button>
-                <p className="trip-setup__footnote">Just a draft — you can edit places, times, and costs anytime.</p>
+                <p className="trip-setup__footnote">
+                  {isUsingFallbackPlan
+                    ? 'This sample plan isn’t live-checked. Double-check hours, prices, and halal status; you can edit everything anytime.'
+                    : 'Just a draft — you can edit places, times, and costs anytime.'}
+                </p>
               </section>
             )}
           </div>

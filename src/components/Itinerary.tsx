@@ -1,17 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './Itinerary.css';
-import { ArrowRight, ArrowRightLeft, Calendar, Clock, MapPin, Navigation, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, Calendar, Clock, MapPin, Navigation, Plus, RefreshCw, Save, Sparkles, Trash2, X } from 'lucide-react';
 import { Activity, Place, TransitOrigin, TransitRouteOption } from '../types';
 import { api, GooglePlace } from '../utils/apiService';
-import { requestAiPriceEstimate, AiPriceEstimate } from '../utils/aiService';
+import { requestPlacePriceEstimate, PlacePriceEstimate } from '../utils/aiService';
 import { addDaysToDate, formatTripDate, getDayNumberForDate, getTodayDateString, isDateString } from '../utils/itineraryDate';
+import { splitTripDestinations } from '../utils/tripDestinations';
+import { ImportedItineraryMetadata } from '../utils/itineraryExport';
 import ItineraryImport from './ItineraryImport';
 
 interface ItineraryProps {
   itinerary: Activity[];
+  tripDestination: string;
   pendingPlace: Place | null;
   onPendingPlaceHandled: () => void;
-  onImportFile: (activities: Activity[], tripStartDate: string, costHandling: 'planned' | 'spent') => void;
+  onImportFile: (
+    activities: Activity[],
+    tripStartDate: string,
+    costHandling: 'planned' | 'spent',
+    metadata?: ImportedItineraryMetadata,
+  ) => void;
   tripStartDate: string;
   onTripStartDateChange: (date: string) => void;
   budgetTotal: number;
@@ -20,6 +28,7 @@ interface ItineraryProps {
   selectedDay: number;
   onSelectDay: (day: number) => void;
   onAddDay: () => void;
+  onDeleteDay: (day: number) => void;
   onAddActivity: (activity: Activity) => void;
   onDeleteActivity: (activityId: string) => void;
   onUpdateActivity: (activityId: string, updates: Partial<Activity>) => void;
@@ -42,6 +51,7 @@ interface ItineraryProps {
   onOpenAlternatives: () => void;
   onOpenAiConsultant: () => void;
   onOpenShareModal: () => void;
+  onSaveTrip: () => void;
 }
 
 interface RoutePlaceLookup {
@@ -53,6 +63,7 @@ const ROUTE_ORIGIN_ID = '__route-origin__';
 
 export default function Itinerary({
   itinerary,
+  tripDestination,
   pendingPlace,
   onPendingPlaceHandled,
   onImportFile,
@@ -64,6 +75,7 @@ export default function Itinerary({
   selectedDay,
   onSelectDay,
   onAddDay,
+  onDeleteDay,
   onAddActivity,
   onDeleteActivity,
   onUpdateActivity,
@@ -74,8 +86,10 @@ export default function Itinerary({
   onOpenAlternatives,
   onOpenAiConsultant,
   onOpenShareModal,
+  onSaveTrip,
 }: ItineraryProps) {
   const dayActivities = itinerary.filter((activity) => (activity.dayNumber ?? 1) === selectedDay);
+  const tripLocations = splitTripDestinations(tripDestination);
   const dayTransportFare = dayActivities.reduce(
     (sum, activity) => sum + (activity.transportFare ?? (activity.category === 'Transit' ? activity.costAmount : 0)),
     0,
@@ -100,13 +114,15 @@ export default function Itinerary({
   const [category, setCategory] = useState<Activity['category']>('Sightseeing');
   const [cost, setCost] = useState('');
   const [formError, setFormError] = useState('');
-  const [priceEstimate, setPriceEstimate] = useState<AiPriceEstimate | null>(null);
+  const [priceEstimate, setPriceEstimate] = useState<PlacePriceEstimate | null>(null);
   const [priceEstimateDate, setPriceEstimateDate] = useState('');
   const [priceEstimateUnavailable, setPriceEstimateUnavailable] = useState(false);
   const [isEstimatingPrice, setIsEstimatingPrice] = useState(false);
   const [priceEstimateError, setPriceEstimateError] = useState('');
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(null);
   const [placeSearch, setPlaceSearch] = useState('');
+  const [placeSearchLocation, setPlaceSearchLocation] = useState(tripLocations[0] || 'Japan');
+  const [isPlaceSearchFocused, setIsPlaceSearchFocused] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState('');
   const [placeResults, setPlaceResults] = useState<GooglePlace[]>([]);
   const [isSearchingPlaces, setIsSearchingPlaces] = useState(false);
@@ -142,6 +158,12 @@ export default function Itinerary({
     : currentTransitOrigin.name.trim();
 
   useEffect(() => {
+    if (!tripLocations.includes(placeSearchLocation)) {
+      setPlaceSearchLocation(tripLocations[0] || 'Japan');
+    }
+  }, [placeSearchLocation, tripDestination]);
+
+  useEffect(() => {
     priceEstimateRequestId.current += 1;
     setPriceEstimate(null);
     setPriceEstimateDate('');
@@ -170,7 +192,8 @@ export default function Itinerary({
 
   useEffect(() => {
     const query = placeSearch.trim();
-    if (!showManualForm || query.length < 2 || (selectedLocation && placeName === query)) {
+    const searchQuery = query || (isPlaceSearchFocused ? 'popular tourist attractions' : '');
+    if (!showManualForm || !searchQuery || (selectedLocation && placeName === query)) {
       setPlaceResults([]);
       setIsSearchingPlaces(false);
       setPlaceSearchError('');
@@ -182,7 +205,7 @@ export default function Itinerary({
     const timeoutId = window.setTimeout(() => {
       setIsSearchingPlaces(true);
       setPlaceSearchError('');
-      api.fetchPlaces(query, 'Japan', controller.signal)
+      api.fetchPlaces(searchQuery, placeSearchLocation, controller.signal)
         .then((places) => {
           if (isCurrentRequest) setPlaceResults(places);
         })
@@ -202,7 +225,7 @@ export default function Itinerary({
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [placeName, placeSearch, selectedLocation, showManualForm]);
+  }, [isPlaceSearchFocused, placeName, placeSearch, placeSearchLocation, selectedLocation, showManualForm]);
 
   useEffect(() => {
     if (!selectedActivity) return undefined;
@@ -321,11 +344,9 @@ export default function Itinerary({
     setPriceEstimateUnavailable(false);
     setPriceEstimateError('');
     try {
-      const estimate = await requestAiPriceEstimate({
+      const estimate = await requestPlacePriceEstimate({
         placeName: activeActivity.title,
         locationName: activeActivity.locationName || 'Japan',
-        date: requestedDate,
-        category: activeActivity.category,
       });
       if (requestId !== priceEstimateRequestId.current) return;
       setPriceEstimate(estimate);
@@ -333,8 +354,8 @@ export default function Itinerary({
       setPriceEstimateUnavailable(estimate === null);
     } catch (error) {
       if (requestId !== priceEstimateRequestId.current) return;
-      setPriceEstimateError(error instanceof Error && error.name === 'TimeoutError'
-        ? 'The price estimate timed out. Check the AI service connection and try again.'
+      setPriceEstimateError(error instanceof DOMException && ['AbortError', 'TimeoutError'].includes(error.name)
+        ? 'Google Places took too long to check this venue. Please try again.'
         : error instanceof Error ? error.message : 'Could not estimate a price for this place.');
     } finally {
       if (requestId === priceEstimateRequestId.current) setIsEstimatingPrice(false);
@@ -593,27 +614,27 @@ export default function Itinerary({
               />
             </label>
             <p className="itinerary__detail-note">Place information and prices may change. Confirm current details with the venue before your visit.</p>
-            <section className="itinerary__detail-price-estimate" aria-label="AI price estimate">
+            <section className="itinerary__detail-price-estimate" aria-label="Google Places price information">
               <div>
-                <h3>Price estimate for this date</h3>
-                <p>AI planning estimate only—not a live or confirmed venue price.</p>
+                <h3>Price info for this place</h3>
+                <p>Google Places info when available; price tiers are only illustrative planning ranges.</p>
               </div>
               <button type="button" onClick={estimateActivityPrice} disabled={isEstimatingPrice}>
-                {isEstimatingPrice ? 'Estimating…' : 'Estimate price'}
+                {isEstimatingPrice ? 'Checking Google Places…' : 'Check price info'}
               </button>
               {priceEstimateError && <p className="itinerary__place-search-error" role="alert">{priceEstimateError}</p>}
               {(!priceEstimate || priceEstimateDate !== activeActivityDate) && !isEstimatingPrice && !priceEstimateError && (
                 <p className="itinerary__detail-transit-disclaimer">
                   {priceEstimateUnavailable && priceEstimateDate === activeActivityDate
-                    ? 'AI could not provide a useful estimate for this place. Check with the venue directly.'
-                    : 'Verify any price with the venue. Seasonal or date-specific changes may not be reflected.'}
+                    ? 'Google Places doesn’t list pricing for this place. Check the venue directly.'
+                    : 'Prices can change. Confirm the current cost with the venue.'}
                 </p>
               )}
               {priceEstimate && priceEstimateDate === activeActivityDate && (
                 <>
                   <p className="itinerary__detail-price-result">
                     ¥{priceEstimate.minimum.toLocaleString()}–¥{priceEstimate.maximum.toLocaleString()}
-                    {priceEstimate.explanation && <span>{priceEstimate.explanation}</span>}
+                    <span>{priceEstimate.source}: {priceEstimate.explanation}</span>
                   </p>
                   <button
                     type="button"
@@ -622,7 +643,7 @@ export default function Itinerary({
                       const amount = Math.round((priceEstimate.minimum + priceEstimate.maximum) / 2);
                       onUpdateActivity(activeActivity.id, {
                         costAmount: amount,
-                        costLabel: `AI estimate ¥${priceEstimate.minimum.toLocaleString()}–¥${priceEstimate.maximum.toLocaleString()}`,
+                        costLabel: `${priceEstimate.source}: ¥${priceEstimate.minimum.toLocaleString()}–¥${priceEstimate.maximum.toLocaleString()}`,
                       });
                     }}
                   >
@@ -867,6 +888,9 @@ export default function Itinerary({
         <section className="itinerary__timeline">
           <div className="itinerary__timeline-heading">
             <h2 className="itinerary__timeline-title">Your Trip Itinerary</h2>
+            <button type="button" className="itinerary__save-trip-button" onClick={onSaveTrip}>
+              <Save aria-hidden="true" /> Save trip
+            </button>
             <label className="itinerary__trip-start">
               Trip starts
               <input
@@ -886,19 +910,30 @@ export default function Itinerary({
 
           <div className="itinerary__day-selector" role="tablist" aria-label="Trip days">
             {Array.from({ length: dayCount }, (_, index) => index + 1).map((day) => (
-              <button
-                key={day}
-                type="button"
-                role="tab"
-                aria-selected={selectedDay === day}
-                className={`itinerary__day-tab ${selectedDay === day ? 'itinerary__day-tab--active' : ''}`}
-                onClick={() => onSelectDay(day)}
-              >
-                <span>Day {day} · {formatTripDate(addDaysToDate(tripStartDate, day - 1))}</span>
-                <span className="itinerary__day-count">
-                  {itinerary.filter((activity) => (activity.dayNumber ?? 1) === day).length}
-                </span>
-              </button>
+              <div className="itinerary__day-tab-group" key={day}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedDay === day}
+                  className={`itinerary__day-tab ${selectedDay === day ? 'itinerary__day-tab--active' : ''}`}
+                  onClick={() => onSelectDay(day)}
+                >
+                  <span>Day {day} · {formatTripDate(addDaysToDate(tripStartDate, day - 1))}</span>
+                  <span className="itinerary__day-count">
+                    {itinerary.filter((activity) => (activity.dayNumber ?? 1) === day).length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="itinerary__delete-day-button"
+                  aria-label={`Delete day ${day}`}
+                  title={`Delete day ${day}`}
+                  disabled={dayCount <= 1}
+                  onClick={() => onDeleteDay(day)}
+                >
+                  <Trash2 aria-hidden="true" />
+                </button>
+              </div>
             ))}
             <button type="button" className="itinerary__add-day-button" onClick={onAddDay}>
               <Plus className="itinerary__small-icon" /> Add day
@@ -1087,18 +1122,37 @@ export default function Itinerary({
               >
                 Back to add options
               </button>
+              {tripLocations.length > 1 && (
+                <label className="itinerary__field">
+                  Search near
+                  <select
+                    value={placeSearchLocation}
+                    onChange={(event) => {
+                      setPlaceSearchLocation(event.target.value);
+                      setPlaceSearch('');
+                      setPlaceName('');
+                      setSelectedLocation('');
+                      setPlaceResults([]);
+                    }}
+                  >
+                    {tripLocations.map((location) => <option key={location} value={location}>{location}</option>)}
+                  </select>
+                </label>
+              )}
               <label className="itinerary__field">
-                Search destination in Japan
+                Search places in {placeSearchLocation || 'Japan'}
                 <input
                   required
                   value={placeSearch}
+                  onFocus={() => setIsPlaceSearchFocused(true)}
+                  onBlur={() => setIsPlaceSearchFocused(false)}
                   onChange={(event) => {
                     setPlaceSearch(event.target.value);
                     setPlaceName(event.target.value);
                     setPlaceDescription('');
                     setSelectedLocation('');
                   }}
-                  placeholder="Start typing a place name..."
+                  placeholder="Search live places or browse popular spots..."
                   autoComplete="off"
                 />
               </label>
@@ -1118,7 +1172,8 @@ export default function Itinerary({
                 <p className="itinerary__place-search-status">No matching places found. You can still use the name you entered.</p>
               )}
               {placeResults.length > 0 && (
-                <div className="itinerary__place-results" role="listbox" aria-label="Place search results">
+                <div className="itinerary__place-results" role="listbox" aria-label="Live Google Maps place results">
+                  {!placeSearch.trim() && <p className="itinerary__place-search-status">Popular places near {placeSearchLocation || 'Japan'} · live from Google Maps</p>}
                   {placeResults.map((place) => {
                     const address = place.formattedAddress || '';
                     const name = place.displayName?.text || 'Unnamed place';
@@ -1129,6 +1184,7 @@ export default function Itinerary({
                         className="itinerary__place-result"
                         role="option"
                         aria-selected={placeName === name}
+                        onMouseDown={(event) => event.preventDefault()}
                         onClick={() => selectPlace(place)}
                       >
                         <strong>{name}</strong>

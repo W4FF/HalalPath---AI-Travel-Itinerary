@@ -2,13 +2,19 @@ import React, { useState } from 'react';
 import { Activity } from '../types';
 import { requestAiItineraryImport } from '../utils/aiService';
 import { formatTripDate, getTodayDateString, isDateString } from '../utils/itineraryDate';
+import { ImportedItineraryMetadata, ItineraryExport } from '../utils/itineraryExport';
 import './ItineraryImport.css';
 
 type ImportCostHandling = 'planned' | 'spent';
 
 interface ItineraryImportProps {
   currentTripStartDate: string;
-  onImport: (activities: Activity[], tripStartDate: string, costHandling: ImportCostHandling) => void;
+  onImport: (
+    activities: Activity[],
+    tripStartDate: string,
+    costHandling: ImportCostHandling,
+    metadata?: ImportedItineraryMetadata,
+  ) => void;
 }
 
 interface ImportedActivity extends Omit<Activity, 'id'> {
@@ -17,6 +23,54 @@ interface ImportedActivity extends Omit<Activity, 'id'> {
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_EXTRACTED_CHARACTERS = 12_000;
+
+function isExportActivity(value: unknown): value is Activity {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const activity = value as Record<string, unknown>;
+  return typeof activity.id === 'string'
+    && typeof activity.title === 'string'
+    && typeof activity.description === 'string'
+    && ['Sightseeing', 'Halal Food', 'Dining', 'Prayer', 'Transit'].includes(String(activity.category))
+    && typeof activity.timeRange === 'string'
+    && typeof activity.costLabel === 'string'
+    && typeof activity.costAmount === 'number'
+    && Number.isFinite(activity.costAmount)
+    && activity.costAmount >= 0
+    && Number.isInteger(activity.dayNumber)
+    && Number(activity.dayNumber) >= 1
+    && (activity.locationName === undefined || typeof activity.locationName === 'string');
+}
+
+function isNativeItineraryExport(value: unknown): value is ItineraryExport {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const itinerary = value as Record<string, unknown>;
+  return itinerary.format === 'halalpath-itinerary'
+    && itinerary.version === 1
+    && typeof itinerary.name === 'string'
+    && typeof itinerary.destination === 'string'
+    && isDateString(itinerary.startDate)
+    && isDateString(itinerary.endDate)
+    && itinerary.endDate >= itinerary.startDate
+    && Array.isArray(itinerary.activities)
+    && itinerary.activities.every(isExportActivity)
+    && typeof itinerary.transitOrigins === 'object'
+    && itinerary.transitOrigins !== null
+    && !Array.isArray(itinerary.transitOrigins)
+    && Object.entries(itinerary.transitOrigins).every(([day, origin]) =>
+      Number.isInteger(Number(day))
+      && Number(day) >= 1
+      && typeof origin === 'object'
+      && origin !== null
+      && !Array.isArray(origin)
+      && typeof (origin as Record<string, unknown>).name === 'string'
+      && ((origin as Record<string, unknown>).latitude === undefined
+        || (typeof (origin as Record<string, unknown>).latitude === 'number'
+          && Number.isFinite((origin as Record<string, unknown>).latitude)))
+      && ((origin as Record<string, unknown>).longitude === undefined
+        || (typeof (origin as Record<string, unknown>).longitude === 'number'
+          && Number.isFinite((origin as Record<string, unknown>).longitude)))
+    );
+}
 
 async function extractFileText(file: File): Promise<string> {
   const extension = file.name.split('.').pop()?.toLowerCase();
@@ -99,6 +153,7 @@ export default function ItineraryImport({
   const [previewActivities, setPreviewActivities] = useState<ImportedActivity[]>([]);
   const [tripStartDate, setTripStartDate] = useState(currentTripStartDate);
   const [costHandling, setCostHandling] = useState<ImportCostHandling>('planned');
+  const [nativeExport, setNativeExport] = useState<ItineraryExport | null>(null);
 
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -107,10 +162,34 @@ export default function ItineraryImport({
     setConsentGiven(false);
     setExtractedText('');
     setFileName('');
+    setNativeExport(null);
     if (!file) return;
 
     setIsReadingFile(true);
     try {
+      if (file.name.split('.').pop()?.toLowerCase() === 'json') {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(await file.text());
+        } catch {
+          throw new Error('The selected JSON file is not valid JSON.');
+        }
+        if (typeof parsed === 'object' && parsed !== null && 'format' in parsed
+          && (parsed as Record<string, unknown>).format === 'halalpath-itinerary') {
+          if (!isNativeItineraryExport(parsed)) {
+            throw new Error('This HalalPath itinerary file is incomplete or invalid.');
+          }
+          setNativeExport(parsed);
+          setTripStartDate(parsed.startDate);
+          setPreviewActivities(parsed.activities.map((activity, index) => ({
+            ...activity,
+            id: `import-${Date.now()}-${index}`,
+          })));
+          setFileName(file.name);
+          return;
+        }
+      }
+
       const text = (await extractFileText(file)).trim();
       if (!text) {
         throw new Error('No readable text was found. Scanned or image-only PDFs are not supported yet.');
@@ -169,6 +248,13 @@ export default function ItineraryImport({
       })),
       tripStartDate,
       costHandling,
+      nativeExport
+        ? {
+            destination: nativeExport.destination,
+            endDate: nativeExport.endDate,
+            transitOrigins: nativeExport.transitOrigins,
+          }
+        : undefined,
     );
   };
 
@@ -194,24 +280,30 @@ export default function ItineraryImport({
       {fileName && (
         <>
           <p className="itinerary-import__filename">{fileName} · ready to review</p>
-          <label className="itinerary-import__consent">
-            <input
-              type="checkbox"
-              checked={consentGiven}
-              onChange={(event) => setConsentGiven(event.target.checked)}
-            />
-            <span>
-              I agree to send the extracted text from this file to the configured Gemini AI service to identify itinerary details. The original file stays in this browser; scanned PDF images are not sent.
-            </span>
-          </label>
-          <button
-            type="button"
-            className="itinerary-import__parse-button"
-            onClick={handleParseFile}
-            disabled={!consentGiven || isParsing}
-          >
-            {isParsing ? 'Reading itinerary…' : 'Preview itinerary'}
-          </button>
+          {nativeExport
+            ? <p className="itinerary-import__date-note">HalalPath file recognized. It can be imported directly without sending it to AI.</p>
+            : (
+              <>
+                <label className="itinerary-import__consent">
+                  <input
+                    type="checkbox"
+                    checked={consentGiven}
+                    onChange={(event) => setConsentGiven(event.target.checked)}
+                  />
+                  <span>
+                    I agree to send the extracted text from this file to the configured Gemini AI service to identify itinerary details. The original file stays in this browser; scanned PDF images are not sent.
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  className="itinerary-import__parse-button"
+                  onClick={handleParseFile}
+                  disabled={!consentGiven || isParsing}
+                >
+                  {isParsing ? 'Reading itinerary…' : 'Preview itinerary'}
+                </button>
+              </>
+            )}
         </>
       )}
       {error && <p className="itinerary-import__error" role="alert">{error}</p>}
@@ -265,7 +357,10 @@ export default function ItineraryImport({
             Import itinerary and open budget
           </button>
           {isDateString(tripStartDate) && (
-            <p className="itinerary-import__date-note">The trip starts {formatTripDate(tripStartDate)}. You can change it above.</p>
+            <p className="itinerary-import__date-note">
+              The trip starts {formatTripDate(tripStartDate)}
+              {nativeExport && nativeExport.destination ? ` · ${nativeExport.destination}` : ''}. You can change the date above.
+            </p>
           )}
         </div>
       )}

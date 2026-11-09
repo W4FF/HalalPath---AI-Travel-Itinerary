@@ -86,7 +86,7 @@ app.post('/api/ai/chat', async (request, response) => {
     .join('\n');
 
   try {
-    const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 22_000 } });
+    const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 60_000 } });
     const generationRequest = {
       model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
       contents: [
@@ -262,7 +262,7 @@ app.post('/api/ai/price-estimate', async (request, response) => {
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 45_000 } });
+    const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 75_000 } });
     const result = await ai.models.generateContent({
       model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
       contents: [
@@ -347,7 +347,7 @@ app.post('/api/ai/itinerary-import', express.text({ limit: '64kb', type: 'text/p
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 60_000 } });
+    const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 90_000 } });
     const result = await ai.models.generateContent({
       model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
       contents: [

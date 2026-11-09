@@ -1,19 +1,60 @@
 import React, { useState } from 'react';
 import './ShareModal.css';
-import { X, Calendar, Link, Check, Users, MessageSquare, Send, Mail } from 'lucide-react';
+import { X, Calendar, Download, Link, Check, Users, MessageSquare, Send, Mail } from 'lucide-react';
+import { Activity, TransitOrigin } from '../types';
+import { formatTripDate } from '../utils/itineraryDate';
+import { createItineraryExport, downloadItineraryFile, ImportedItineraryMetadata, sanitizeItineraryFileName } from '../utils/itineraryExport';
+import ItineraryImport from './ItineraryImport';
 
 interface ShareModalProps {
   onClose: () => void;
+  destination: string;
+  startDate: string;
+  endDate: string;
+  activities: Activity[];
+  transitOrigins: Record<number, TransitOrigin>;
+  onImportFile: (
+    activities: Activity[],
+    tripStartDate: string,
+    costHandling: 'planned' | 'spent',
+    metadata?: ImportedItineraryMetadata,
+  ) => void;
 }
 
-export default function ShareModal({ onClose }: ShareModalProps) {
+export default function ShareModal({
+  onClose,
+  destination,
+  startDate,
+  endDate,
+  activities,
+  transitOrigins,
+  onImportFile,
+}: ShareModalProps) {
   const [copied, setCopied] = useState(false);
   const [allowEdit, setAllowEdit] = useState(false);
+  const [fileName, setFileName] = useState(`${destination || 'Japan'}-itinerary`);
+  const [importKey, setImportKey] = useState(0);
 
   const handleCopyLink = () => {
     setCopied(true);
-    navigator.clipboard?.writeText('https://halalpath.com/i/osk-8xj9');
+    void navigator.clipboard?.writeText(window.location.href);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleDownload = () => {
+    const data = createItineraryExport(fileName.trim(), destination, startDate, endDate, activities, transitOrigins);
+    downloadItineraryFile(data, sanitizeItineraryFileName(fileName));
+  };
+
+  const handleImport = (
+    importedActivities: Activity[],
+    importedStartDate: string,
+    costHandling: 'planned' | 'spent',
+    metadata?: ImportedItineraryMetadata,
+  ) => {
+    onImportFile(importedActivities, importedStartDate, costHandling, metadata);
+    setImportKey((current) => current + 1);
+    onClose();
   };
 
   return (
@@ -44,13 +85,36 @@ export default function ShareModal({ onClose }: ShareModalProps) {
               />
             </div>
             <div className="share-modal__preview-details">
-              <h3 className="share-modal__preview-name">6 Days in Osaka</h3>
+              <h3 className="share-modal__preview-name">{destination || 'Japan'} Itinerary</h3>
               <p className="share-modal__preview-dates">
                 <Calendar className="share-modal__calendar-icon" />
-                Oct 12 - Oct 17, 2023
+                {formatTripDate(startDate)} - {formatTripDate(endDate)} · {activities.length} {activities.length === 1 ? 'stop' : 'stops'}
               </p>
             </div>
           </section>
+
+          <section className="share-modal__section">
+            <h4 className="share-modal__section-title">Download itinerary</h4>
+            <label className="share-modal__filename">
+              File name
+              <input
+                value={fileName}
+                maxLength={100}
+                onChange={(event) => setFileName(event.target.value)}
+                placeholder="Japan-itinerary"
+              />
+            </label>
+            <button type="button" className="share-modal__download-button" onClick={handleDownload}>
+              <Download aria-hidden="true" /> Download JSON file
+            </button>
+            <p className="share-modal__download-note">Includes dates, destinations, activities, times, notes, prices, and transit details.</p>
+          </section>
+
+          <ItineraryImport
+            key={importKey}
+            currentTripStartDate={startDate}
+            onImport={handleImport}
+          />
 
           {/* Share Grid */}
           <section className="share-modal__section">

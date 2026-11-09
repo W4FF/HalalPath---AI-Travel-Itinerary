@@ -24,6 +24,11 @@
 .share-modal__calendar-icon { @apply w-3.5 h-3.5 text-emerald-700; }
 .share-modal__section { @apply space-y-3; }
 .share-modal__section-title { @apply text-[10px] font-bold text-slate-400 uppercase tracking-widest; }
+.share-modal__filename { @apply flex flex-col gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500; }
+.share-modal__filename input { @apply w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-medium normal-case tracking-normal text-slate-700 outline-none focus:border-emerald-600; }
+.share-modal__download-button { @apply inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 text-xs font-bold text-white transition hover:bg-emerald-800; }
+.share-modal__download-button svg { @apply h-4 w-4; }
+.share-modal__download-note { @apply text-[10px] leading-relaxed text-slate-500; }
 .share-modal__share-options { @apply flex gap-2; }
 .share-modal__share-button { @apply flex-1 flex flex-col items-center justify-center gap-2 p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200/40 transition-all cursor-pointer; }
 .share-modal__share-icon-frame { @apply w-10 h-10 rounded-full flex items-center justify-center; }

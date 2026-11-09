@@ -64,6 +64,17 @@ export interface Activity {
   transportEstimateSource?: 'demo' | 'manual' | 'otp';
 }
 
+export interface SavedTrip {
+  id: string;
+  destination: string;
+  startDate: string;
+  endDate: string;
+  dayCount: number;
+  activities: Activity[];
+  transitOrigins: Record<number, TransitOrigin>;
+  savedAt: string;
+}
+
 export interface TransitRouteOption {
   durationMinutes: number;
   distanceKm: number;

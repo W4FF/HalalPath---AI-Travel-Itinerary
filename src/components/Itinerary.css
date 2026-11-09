@@ -28,6 +28,8 @@
 .itinerary__timeline { @apply flex flex-col gap-4; }
 .itinerary__timeline-heading { @apply flex flex-wrap justify-between items-center gap-3 mb-1; }
 .itinerary__timeline-title { @apply font-bold text-lg text-slate-800; }
+.itinerary__save-trip-button { @apply inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-800; }
+.itinerary__save-trip-button svg { @apply h-4 w-4; }
 .itinerary__date { @apply text-xs text-slate-400 font-bold uppercase tracking-wider; }
 .itinerary__trip-start { @apply flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500; }
 .itinerary__trip-start input { @apply w-32 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-semibold normal-case tracking-normal text-slate-700; }
@@ -131,6 +133,15 @@
 .itinerary__place-result strong { @apply text-xs font-bold text-slate-800; }
 .itinerary__place-result span { @apply text-[10px] text-slate-500; }
 .itinerary__day-selector { @apply flex items-center gap-2 overflow-x-auto pb-1; }
+.itinerary__day-tab-group { @apply flex shrink-0 items-center gap-1; }
+.itinerary__delete-day-button { @apply flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30; opacity: 0; pointer-events: none; transition: opacity 150ms ease; }
+.itinerary__day-tab-group:hover .itinerary__delete-day-button,
+.itinerary__day-tab-group:focus-within .itinerary__delete-day-button { opacity: 1; pointer-events: auto; }
+.itinerary__delete-day-button svg { @apply h-3.5 w-3.5; }
+
+@media (hover: none) {
+  .itinerary__delete-day-button { opacity: 1; pointer-events: auto; }
+}
 
 @media (max-width: 640px) {
   .itinerary__detail-backdrop { @apply items-stretch p-0; }
