@@ -124,6 +124,9 @@ export default function BudgetAnalysis({
     });
     return totals;
   }, [expenses]);
+  const overBudgetCategories = CATEGORIES.filter(
+    (category) => categorySpending[category] > categoryBudgets[category],
+  );
 
   const dailySpending = useMemo(() => {
     const totals = new Map<string, Record<BudgetCategory, number>>();
@@ -230,6 +233,22 @@ export default function BudgetAnalysis({
 
       <main className="budget-analysis__content">
         {storageError && <p className="budget-analysis__storage-error" role="alert">{storageError}</p>}
+        {(remaining < 0 || overBudgetCategories.length > 0) && (
+          <div className="budget-analysis__budget-alert" role="alert">
+            <strong>
+              {remaining < 0
+                ? `You’re over your total trip budget by ¥${Math.abs(remaining).toLocaleString()}.`
+                : 'Some spending categories are over their planned amount.'}
+            </strong>
+            {overBudgetCategories.length > 0 && (
+              <span>
+                {overBudgetCategories.map((category) =>
+                  `${category}: ¥${(categorySpending[category] - categoryBudgets[category]).toLocaleString()} over`,
+                ).join(' · ')}
+              </span>
+            )}
+          </div>
+        )}
         <section className="budget-analysis__total-card" aria-label="Trip budget summary">
           <div className="budget-analysis__flourish"></div>
           <div className="budget-analysis__total-heading">
@@ -305,12 +324,17 @@ export default function BudgetAnalysis({
                   </div>
                   <div className="budget-analysis__category-summary">
                     <span>Spent ¥{categorySpending[category].toLocaleString()}</span>
-                    <span>{categoryRemaining < 0
+                    <span className={categoryRemaining < 0 ? 'budget-analysis__category-remaining--over' : ''}>
+                      {categoryRemaining < 0
                       ? `¥${Math.abs(categoryRemaining).toLocaleString()} over`
-                      : `¥${categoryRemaining.toLocaleString()} left`}</span>
+                      : `¥${categoryRemaining.toLocaleString()} left`}
+                    </span>
                   </div>
                   <div className="budget-analysis__category-track">
-                    <div className="budget-analysis__category-progress" style={{ width: `${progress}%` }} />
+                    <div
+                      className={`budget-analysis__category-progress ${categoryRemaining < 0 ? 'budget-analysis__category-progress--over' : ''}`}
+                      style={{ width: `${progress}%` }}
+                    />
                   </div>
                   <p className="budget-analysis__estimate">
                     {category === 'Shopping'

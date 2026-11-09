@@ -525,8 +525,8 @@ app.post('/api/transit/routes', async (request, response) => {
       console.error(`OpenTripPlanner returned HTTP ${upstream.status}.`);
       response.status(503).json({
         error: upstream.status === 401 || upstream.status === 403 || upstream.status === 404
-          ? 'The configured transit endpoint is not accepting OTP requests. Check OTP_GRAPHQL_URL and confirm OpenTripPlanner is running on that port.'
-          : 'OpenTripPlanner could not calculate routes. Confirm the OTP graph is loaded and the transit service is running.',
+          ? `The configured transit endpoint returned HTTP ${upstream.status}. Check OTP_GRAPHQL_URL and confirm OpenTripPlanner is running at that address.`
+          : `OpenTripPlanner returned HTTP ${upstream.status}. Confirm the OTP graph and transit schedule data are loaded.`,
       });
       return;
     }
@@ -534,8 +534,13 @@ app.post('/api/transit/routes', async (request, response) => {
     const result = await upstream.json();
     if (Array.isArray(result.errors) && result.errors.length > 0) {
       console.error('OpenTripPlanner GraphQL request failed:', result.errors);
+      const details = result.errors
+        .map((item) => item && typeof item.message === 'string' ? item.message : '')
+        .filter(Boolean)
+        .join('; ')
+        .slice(0, 300);
       response.status(502).json({
-        error: 'OpenTripPlanner rejected the route request. Confirm the graph is built and its API matches OTP 2.7.',
+        error: `OpenTripPlanner rejected the route request. Confirm the graph and transit schedule data are loaded and the API matches OTP 2.7.${details ? ` Details: ${details}` : ''}`,
       });
       return;
     }
@@ -632,10 +637,14 @@ app.post('/api/transit/routes', async (request, response) => {
   } catch (error) {
     console.error('OpenTripPlanner route request failed:', error);
     const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+    const networkError = ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EHOSTUNREACH']
+      .includes(error?.cause?.code);
     response.status(timedOut ? 504 : 503).json({
       error: timedOut
         ? 'OpenTripPlanner took too long to calculate this route. Try again.'
-        : 'OpenTripPlanner is unreachable. Start the OTP server, load a transit graph, and verify OTP_GRAPHQL_URL.',
+        : networkError
+          ? 'Cannot connect to OpenTripPlanner. Start the OTP server, load a graph with compatible transit schedule data, and verify OTP_GRAPHQL_URL.'
+          : 'OpenTripPlanner returned an invalid response. Check the server log and confirm the configured endpoint uses the expected OTP GraphQL API.',
     });
   }
 });

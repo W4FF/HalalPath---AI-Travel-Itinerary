@@ -86,7 +86,7 @@ export default function Itinerary({
     onUpdateTransitOrigin(selectedDay, { ...currentTransitOrigin, ...updates });
   };
   const budgetPercent = budgetTotal > 0 ? Math.min(100, Math.round((budgetSpent / budgetTotal) * 100)) : 0;
-  const budgetRemaining = Math.max(0, budgetTotal - budgetSpent);
+  const budgetRemaining = budgetTotal - budgetSpent;
   const [swappedLunch, setSwappedLunch] = useState(false);
   const [showAddOptions, setShowAddOptions] = useState(false);
   const [showManualForm, setShowManualForm] = useState(false);
@@ -836,8 +836,13 @@ export default function Itinerary({
                   style={{ width: `${budgetPercent}%` }}
                 ></div>
               </div>
-              <p className="itinerary__remaining">
-                ¥{budgetRemaining.toLocaleString()} remaining for the trip
+              <p
+                className={`itinerary__remaining ${budgetRemaining < 0 ? 'itinerary__remaining--over' : ''}`}
+                role={budgetRemaining < 0 ? 'alert' : undefined}
+              >
+                {budgetRemaining < 0
+                  ? `Over budget by ¥${Math.abs(budgetRemaining).toLocaleString()}`
+                  : `¥${budgetRemaining.toLocaleString()} remaining for the trip`}
               </p>
             </div>
           </div>

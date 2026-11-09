@@ -161,7 +161,10 @@ export default function Dashboard({
               ></div>
             </div>
 
-            <div className="dashboard__budget-summary">
+            <div
+              className={`dashboard__budget-summary ${budgetRemaining < 0 ? 'dashboard__budget-summary--over' : ''}`}
+              role={budgetRemaining < 0 ? 'alert' : undefined}
+            >
               <span>{budgetRemaining < 0
                 ? `Over by ¥${Math.abs(budgetRemaining).toLocaleString()}`
                 : `¥${budgetRemaining.toLocaleString()} remaining`}</span>
