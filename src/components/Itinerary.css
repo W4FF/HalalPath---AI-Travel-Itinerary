@@ -15,6 +15,7 @@
 .itinerary__progress-track { @apply w-full bg-slate-100 rounded-full h-2 overflow-hidden shadow-inner; }
 .itinerary__progress-value { @apply bg-emerald-600 h-full rounded-full transition-all duration-500; }
 .itinerary__remaining { @apply text-[10px] text-slate-400 font-bold mt-2 text-right uppercase tracking-wider; }
+.itinerary__remaining--over { @apply text-rose-700; }
 .itinerary__assistant-card { @apply cursor-pointer bg-emerald-900 border border-emerald-900/50 rounded-3xl p-6 shadow-sm flex flex-col justify-between text-white relative overflow-hidden transition-all duration-300 hover:shadow-md; }
 .itinerary__assistant-decoration { @apply absolute -right-6 -top-6 w-24 h-24 bg-white/10 rounded-full blur-xl transition-transform duration-500; }
 .itinerary__assistant-card:hover .itinerary__assistant-decoration { @apply scale-125; }
