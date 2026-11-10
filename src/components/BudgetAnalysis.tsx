@@ -421,7 +421,7 @@ export default function BudgetAnalysis({
           </div>
           <div className="budget-analysis__route-card">
             <p className="budget-analysis__helper">
-              OTP supplies real train/subway choices. Dijkstra finds the fastest complete combination of priced options; knapsack selects the fastest affordable combination.
+              Google Maps supplies live train/subway choices. Dijkstra finds the fastest complete combination of priced options; knapsack selects the fastest affordable combination.
             </p>
             <p className="budget-analysis__route-budget">
               Available route budget: ¥{Math.max(0, categoryBudgets['Public transport'] - categorySpending['Public transport']).toLocaleString()}

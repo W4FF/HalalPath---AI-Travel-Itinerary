@@ -10,7 +10,22 @@ const TRAIN_VEHICLE_TYPES = new Set([
   'TRAIN',
 ]);
 
-export function createGoogleDirectionsTransitUrl({
+const TRANSIT_FIELD_MASK = [
+  'routes.duration',
+  'routes.distanceMeters',
+  'routes.legs.steps.staticDuration',
+  'routes.legs.steps.travelMode',
+  'routes.legs.steps.transitDetails',
+  'routes.travelAdvisory.transitFare',
+].join(',');
+
+function createWaypoint(coordinates, name) {
+  return name?.trim()
+    ? { address: name.trim() }
+    : { location: { latLng: { latitude: coordinates.latitude, longitude: coordinates.longitude } } };
+}
+
+export function createGoogleRoutesTransitRequest({
   from,
   to,
   fromName,
@@ -20,83 +35,136 @@ export function createGoogleDirectionsTransitUrl({
   apiKey,
 }) {
   const departureTime = new Date(`${date}T${time}:00+09:00`);
-  const params = new URLSearchParams({
-    origin: fromName?.trim() || `${from.latitude},${from.longitude}`,
-    destination: toName?.trim() || `${to.latitude},${to.longitude}`,
-    mode: 'transit',
-    transit_mode: 'train|subway',
-    transit_routing_preference: 'less_walking',
-    departure_time: String(Math.floor(departureTime.getTime() / 1000)),
-    alternatives: 'true',
-    language: 'en',
-    region: 'jp',
-    key: apiKey,
-  });
-  return `https://maps.googleapis.com/maps/api/directions/json?${params}`;
+
+  return {
+    url: 'https://routes.googleapis.com/directions/v2:computeRoutes',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': apiKey,
+      'X-Goog-FieldMask': TRANSIT_FIELD_MASK,
+    },
+    body: {
+      origin: createWaypoint(from, fromName),
+      destination: createWaypoint(to, toName),
+      travelMode: 'TRANSIT',
+      departureTime: departureTime.toISOString(),
+      computeAlternativeRoutes: true,
+      transitPreferences: {
+        allowedTravelModes: ['TRAIN', 'SUBWAY', 'RAIL'],
+        routingPreference: 'LESS_WALKING',
+      },
+      languageCode: 'en',
+      regionCode: 'JP',
+    },
+  };
 }
 
-export function convertGoogleDirectionsTransitRoutes(data) {
-  if (data?.status === 'ZERO_RESULTS') return [];
-  if (!data || data.status !== 'OK' || !Array.isArray(data.routes)) {
-    throw new Error('Google Directions returned an unexpected transit response.');
+export function formatGoogleRoutesError(error, apiKey) {
+  const message = typeof error?.message === 'string' ? error.message : '';
+  const violations = Array.isArray(error?.details)
+    ? error.details.flatMap((detail) =>
+      Array.isArray(detail?.fieldViolations)
+        ? detail.fieldViolations.map((violation) => {
+          const field = typeof violation?.field === 'string' ? `${violation.field}: ` : '';
+          return typeof violation?.description === 'string'
+            ? `${field}${violation.description}`
+            : '';
+        })
+        : []
+    )
+    : [];
+  const detail = [message, ...violations].filter(Boolean).join('; ');
+  return detail.replaceAll(apiKey, '[redacted]').slice(0, 500);
+}
+
+function durationInSeconds(duration) {
+  if (typeof duration !== 'string') return null;
+  const match = duration.match(/^(\d+(?:\.\d+)?)s$/);
+  if (!match) return null;
+  const value = Number(match[1]);
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function convertFare(fare) {
+  if (fare?.currencyCode !== 'JPY') return undefined;
+  const units = Number(fare.units ?? 0);
+  const nanos = Number(fare.nanos ?? 0);
+  if (
+    !Number.isSafeInteger(units) ||
+    !Number.isInteger(nanos) ||
+    !Number.isFinite(units + nanos / 1_000_000_000) ||
+    units + nanos / 1_000_000_000 < 0
+  ) {
+    throw new Error('Google Routes returned an invalid transit fare.');
+  }
+
+  const amount = Math.round(units + nanos / 1_000_000_000);
+  if (!Number.isSafeInteger(amount)) {
+    throw new Error('Google Routes returned an invalid transit fare.');
+  }
+  return amount;
+}
+
+export function convertGoogleRoutesTransitRoutes(data) {
+  if (!data || !Array.isArray(data.routes)) {
+    throw new Error('Google Routes returned an unexpected transit response.');
   }
 
   return data.routes.flatMap((route) => {
     if (
+      !route ||
       !Array.isArray(route.legs) ||
       route.legs.length === 0 ||
-      route.legs.some((leg) =>
-        !Array.isArray(leg.steps) ||
-        !Number.isFinite(leg.duration?.value) ||
-        leg.duration.value < 0 ||
-        !Number.isFinite(leg.distance?.value) ||
-        leg.distance.value < 0
-      )
+      route.legs.some((leg) => !leg || !Array.isArray(leg.steps))
     ) {
-      throw new Error('Google Directions returned an invalid route.');
+      throw new Error('Google Routes returned an invalid route.');
     }
 
     const transitSteps = route.legs.flatMap((leg) => leg.steps)
-      .filter((step) => step.travel_mode === 'TRANSIT');
+      .filter((step) => {
+        if (!step || typeof step !== 'object') {
+          throw new Error('Google Routes returned an invalid route step.');
+        }
+        return step.travelMode === 'TRANSIT';
+      });
     const supportedSteps = [];
     for (const step of transitSteps) {
-      const details = step.transit_details;
-      const vehicleType = details?.line?.vehicle?.type;
+      const details = step.transitDetails;
+      const vehicleType = details?.transitLine?.vehicle?.type;
       if (!TRAIN_VEHICLE_TYPES.has(vehicleType)) return [];
-      if (
-        !Number.isFinite(step.duration?.value) ||
-        step.duration.value < 0
-      ) {
-        throw new Error('Google Directions returned a transit step without a valid duration.');
+
+      const durationSeconds = durationInSeconds(step.staticDuration);
+      if (durationSeconds === null) {
+        throw new Error('Google Routes returned a transit step without a valid duration.');
       }
 
       const isSubway = vehicleType === 'SUBWAY' || vehicleType === 'METRO_RAIL';
+      const shortName = details.transitLine.nameShort;
+      const fullName = details.transitLine.name;
+      const departureStop = details.stopDetails?.departureStop?.name;
+      const arrivalStop = details.stopDetails?.arrivalStop?.name;
       supportedSteps.push({
-        line: details.line.short_name
-          || details.line.name
+        line: (typeof shortName === 'string' && shortName.trim())
+          || (typeof fullName === 'string' && fullName.trim())
           || (isSubway ? 'Subway' : 'Train'),
-        from: details.departure_stop?.name || 'Boarding station',
-        to: details.arrival_stop?.name || 'Alighting station',
-        durationMinutes: Math.round(step.duration.value / 60),
+        from: typeof departureStop === 'string' && departureStop.trim() ? departureStop : 'Boarding station',
+        to: typeof arrivalStop === 'string' && arrivalStop.trim() ? arrivalStop : 'Alighting station',
+        durationMinutes: Math.round(durationSeconds / 60),
         mode: isSubway ? 'Subway' : 'Train',
       });
     }
 
     if (supportedSteps.length === 0) return [];
-
-    const durationSeconds = route.legs.reduce((sum, leg) => sum + leg.duration.value, 0);
-    const distanceMeters = route.legs.reduce((sum, leg) => sum + leg.distance.value, 0);
-    const fareAmount = route.fare?.currency === 'JPY'
-      ? Number(route.fare.value)
-      : undefined;
-    if (fareAmount !== undefined && (!Number.isFinite(fareAmount) || fareAmount < 0)) {
-      throw new Error('Google Directions returned an invalid transit fare.');
+    const durationSeconds = durationInSeconds(route.duration);
+    if (durationSeconds === null || !Number.isFinite(route.distanceMeters) || route.distanceMeters < 0) {
+      throw new Error('Google Routes returned an invalid route duration or distance.');
     }
 
+    const fareAmount = convertFare(route.travelAdvisory?.transitFare);
     return [{
       durationMinutes: Math.round(durationSeconds / 60),
-      distanceKm: Number((distanceMeters / 1000).toFixed(1)),
-      ...(fareAmount === undefined ? {} : { fareAmount: Math.round(fareAmount) }),
+      distanceKm: Number((route.distanceMeters / 1000).toFixed(1)),
+      ...(fareAmount === undefined ? {} : { fareAmount }),
       mode: [...new Set(supportedSteps.map((step) => step.mode))].join(' / '),
       transfers: Math.max(0, supportedSteps.length - 1),
       steps: supportedSteps.map(({ line, from, to, durationMinutes }) => ({

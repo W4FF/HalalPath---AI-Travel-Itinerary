@@ -814,7 +814,7 @@ export default function App() {
               transportDurationMinutes: route.durationMinutes,
               transportMode: route.mode,
               transportRouteSteps: route.steps,
-              transportEstimateSource: 'google-directions',
+              transportEstimateSource: 'google-routes',
             } : activity;
           }));
         }}

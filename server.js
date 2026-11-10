@@ -3,7 +3,11 @@ import express from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { convertGoogleDirectionsTransitRoutes, createGoogleDirectionsTransitUrl } from './transitRoutes.js';
+import {
+  convertGoogleRoutesTransitRoutes,
+  createGoogleRoutesTransitRequest,
+  formatGoogleRoutesError,
+} from './transitRoutes.js';
 import { createServer as createViteServer } from 'vite';
 import { registerAuthRoutes } from './auth.js';
 
@@ -485,11 +489,11 @@ app.post('/api/ai/itinerary-import', express.text({ limit: '64kb', type: 'text/p
   }
 });
 
-function googleDirectionsApiKey(response) {
+function googleRoutesApiKey(response) {
   const apiKey = process.env.GOOGLE_MAPS_API_KEY;
   if (!apiKey) {
     response.status(503).json({
-      error: 'Google transit routing is not configured. Set GOOGLE_MAPS_API_KEY in .env.local, enable Directions API (Legacy) and billing if available for your project, then restart the server.',
+      error: 'Google transit routing is not configured. Set GOOGLE_MAPS_API_KEY in .env.local, enable Routes API and billing, then restart the server.',
     });
     return null;
   }
@@ -497,7 +501,7 @@ function googleDirectionsApiKey(response) {
 }
 
 app.post('/api/transit/routes', async (request, response) => {
-  const apiKey = googleDirectionsApiKey(response);
+  const apiKey = googleRoutesApiKey(response);
   if (!apiKey) return;
   const { from, to, fromName, toName, date, time } = request.body ?? {};
   const isCoordinate = (value) =>
@@ -546,7 +550,7 @@ app.post('/api/transit/routes', async (request, response) => {
   }
 
   try {
-    const url = createGoogleDirectionsTransitUrl({
+    const googleRequest = createGoogleRoutesTransitRequest({
       from,
       to,
       fromName,
@@ -555,48 +559,51 @@ app.post('/api/transit/routes', async (request, response) => {
       time,
       apiKey,
     });
-    const upstream = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    const upstream = await fetch(googleRequest.url, {
+      method: 'POST',
+      headers: googleRequest.headers,
+      body: JSON.stringify(googleRequest.body),
+      signal: AbortSignal.timeout(20_000),
+    });
     const result = await upstream.json().catch(() => null);
     if (!upstream.ok) {
-      console.error(`Google Directions API returned HTTP ${upstream.status}.`);
-      response.status(upstream.status === 429 ? 429 : 502).json({
-        error: 'Google Directions API is temporarily unavailable. Check the server log and try again.',
+      const status = result?.error?.status;
+      const detail = formatGoogleRoutesError(result?.error, apiKey);
+      console.error(
+        `Google Routes API returned HTTP ${upstream.status}${status ? ` (${status})` : ''}${detail ? `: ${detail}` : '.'}`,
+      );
+      response.status(upstream.status === 429 ? 429 : upstream.status === 400 ? 400 : 502).json({
+        error: upstream.status === 403
+          ? `Google Routes API denied the request. Enable Routes API and allow it in the key restrictions.${detail ? ` Details: ${detail}` : ''}`
+          : upstream.status === 429
+            ? `Google Routes API quota or rate limit reached. Check the Cloud project quota and billing.${detail ? ` Details: ${detail}` : ''}`
+            : upstream.status === 400
+              ? `Google Routes API rejected the route request.${detail ? ` Details: ${detail}` : ' Check the route details and API configuration.'}`
+              : 'Google Routes API is temporarily unavailable. Check the server log and try again.',
       });
       return;
     }
 
-    if (result?.status === 'ZERO_RESULTS') {
-      response.json({ routes: [] });
-      return;
-    }
-    if (result?.status !== 'OK') {
-      const detail = typeof result?.error_message === 'string'
-        ? result.error_message.slice(0, 300)
-        : '';
-      console.error('Google Directions API rejected the request:', result?.status, detail);
-      const legacyUnavailable = result?.status === 'REQUEST_DENIED';
-      response.status(result?.status === 'INVALID_REQUEST' ? 400 : legacyUnavailable ? 503 : 502).json({
-        error: legacyUnavailable
-          ? 'Google Directions API (Legacy) is not enabled or is blocked by this key. Try enabling it and allow it in the key restrictions; new Cloud projects cannot enable this legacy API. If it is unavailable, the app needs a separate OTP integration and compatible transit feed.'
-          : result?.status === 'OVER_QUERY_LIMIT' || result?.status === 'OVER_DAILY_LIMIT'
-            ? 'Google Directions API quota or billing limit reached. Check the Cloud project quota and billing.'
-            : `Google Directions could not calculate this trip${detail ? `: ${detail}` : '.'}`,
+    if (result?.error || !Array.isArray(result?.routes)) {
+      console.error('Google Routes API returned an invalid transit response.');
+      response.status(502).json({
+        error: 'Google Routes API returned an unexpected response. Check that Routes API is enabled and try again.',
       });
       return;
     }
 
-    response.json({ routes: convertGoogleDirectionsTransitRoutes(result) });
+    response.json({ routes: convertGoogleRoutesTransitRoutes(result) });
   } catch (error) {
-    console.error('Google Directions transit request failed:', error instanceof Error
+    console.error('Google Routes transit request failed:', error instanceof Error
       ? { name: error.name, causeCode: error.cause?.code }
       : 'Unknown error');
     const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
     response.status(timedOut ? 504 : 502).json({
       error: timedOut
-        ? 'Google Directions took too long to calculate this route. Try again.'
+        ? 'Google Routes took too long to calculate this route. Try again.'
         : error instanceof Error
           ? error.message
-          : 'Google Directions returned an invalid response.',
+          : 'Google Routes returned an invalid response.',
     });
   }
 });

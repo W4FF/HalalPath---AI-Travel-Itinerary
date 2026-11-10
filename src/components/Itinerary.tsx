@@ -653,7 +653,7 @@ export default function Itinerary({
       transportDurationMinutes: route.durationMinutes,
       transportMode: route.mode,
       transportRouteSteps: route.steps,
-      transportEstimateSource: 'google-directions',
+      transportEstimateSource: 'google-routes',
     });
   };
 
@@ -777,7 +777,7 @@ export default function Itinerary({
                     </div>
                   </div>
                   <p className="itinerary__detail-transit-disclaimer">
-                    {activeActivity.transportEstimateSource === 'google-directions'
+                    {activeActivity.transportEstimateSource === 'google-routes' || activeActivity.transportEstimateSource === 'google-directions'
                       ? 'Live train/subway route from Google Maps. Fare is shown only when available.'
                       : 'Find train/subway routes from Google Maps. Bus and other transport routes are not shown.'}
                   </p>

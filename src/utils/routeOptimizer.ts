@@ -68,7 +68,7 @@ function pruneDominatedStates(states: Map<number, KnapsackState>): KnapsackState
 function findFastestRouteWithDijkstra(legs: RouteLeg[]): KnapsackState | null {
   if (legs.length === 0 || legs.some((leg) => leg.options.length === 0)) return null;
 
-  // Each itinerary leg is a graph edge; OTP supplies the available edge choices.
+  // Each itinerary leg is a graph edge with its available route choices.
   const distances = Array<number>(legs.length + 1).fill(Number.POSITIVE_INFINITY);
   const fares = Array<number>(legs.length + 1).fill(Number.POSITIVE_INFINITY);
   const previous = new Map<number, { node: number; route: TransitRouteOption }>();
