@@ -131,6 +131,8 @@ class ApiService {
     request: {
       from: { latitude: number; longitude: number };
       to: { latitude: number; longitude: number };
+      fromName?: string;
+      toName?: string;
       date: string;
       time: string;
     },

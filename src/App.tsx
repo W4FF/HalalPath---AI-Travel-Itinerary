@@ -9,6 +9,7 @@ import { getCurrentUser, signOut } from './utils/authService';
 import { getTodayDateString, isDateString } from './utils/itineraryDate';
 import { addDaysToDate } from './utils/itineraryDate';
 import { deriveItineraryBudget } from './utils/budgetPlanning';
+import { inferTripPrefecture } from './utils/tripPrefecture';
 import { OptimizedRouteLeg } from './utils/routeOptimizer';
 
 // Components
@@ -114,7 +115,7 @@ function isActivity(value: unknown): value is Activity {
         )
       )
     ))
-    && (activity.transportEstimateSource === undefined || ['demo', 'manual', 'otp'].includes(String(activity.transportEstimateSource)));
+    && (activity.transportEstimateSource === undefined || ['demo', 'manual', 'otp', 'google-routes', 'google-directions'].includes(String(activity.transportEstimateSource)));
 }
 
 function isTransitOrigins(value: unknown): value is Record<number, TransitOrigin> {
@@ -232,6 +233,10 @@ export default function App() {
   const effectiveBudgetPlan = useMemo(
     () => deriveItineraryBudget(itinerary, budgetPlan.Shopping),
     [itinerary, budgetPlan.Shopping],
+  );
+  const exploreFocusPrefecture = useMemo(
+    () => inferTripPrefecture(tripDestination, itinerary),
+    [tripDestination, itinerary],
   );
   const [expenses, setExpenses] = useState<Expense[]>(() => {
     return [];
@@ -809,7 +814,7 @@ export default function App() {
               transportDurationMinutes: route.durationMinutes,
               transportMode: route.mode,
               transportRouteSteps: route.steps,
-              transportEstimateSource: 'otp',
+              transportEstimateSource: 'google-directions',
             } : activity;
           }));
         }}
@@ -982,7 +987,10 @@ export default function App() {
         )}
 
         {activeTab === 'explore' && (
-          <Explore onAddPlaceToItinerary={handleAddPlaceToItinerary} />
+          <Explore
+            onAddPlaceToItinerary={handleAddPlaceToItinerary}
+            focusPrefecture={exploreFocusPrefecture}
+          />
         )}
 
         {activeTab === 'itinerary' && (

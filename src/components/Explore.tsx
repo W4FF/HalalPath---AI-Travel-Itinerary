@@ -4,9 +4,11 @@ import { Search, SlidersHorizontal, MapPin, Navigation, ArrowLeft, Info, Heart, 
 import { Place } from '../types';
 import { api, GooglePlace } from '../utils/apiService';
 import { logError } from '../utils/errorHandler';
+import { getOtherPrefectureSuggestions } from '../utils/tripPrefecture';
 
 interface ExploreProps {
   onAddPlaceToItinerary: (place: Place) => void;
+  focusPrefecture: string;
 }
 
 const categoryQueries = {
@@ -150,9 +152,12 @@ function halalStatusRank(status: Place['halalStatus']): number {
   return 2;
 }
 
-export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
+export default function Explore({
+  onAddPlaceToItinerary,
+  focusPrefecture,
+}: ExploreProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchLocation, setSearchLocation] = useState('Japan');
+  const [searchLocation, setSearchLocation] = useState(focusPrefecture);
   const [selectedCategory, setSelectedCategory] = useState<'All' | 'Landmark' | 'Restaurant' | 'Mosque' | 'Entertainment'>('All');
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -174,6 +179,11 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
       return {};
     }
   });
+  const otherPrefectureSuggestions = getOtherPrefectureSuggestions(focusPrefecture);
+
+  useEffect(() => {
+    setSearchLocation(focusPrefecture);
+  }, [focusPrefecture]);
 
   useEffect(() => {
     try {
@@ -690,6 +700,32 @@ export default function Explore({ onAddPlaceToItinerary }: ExploreProps) {
             placeholder="Japan, Tokyo, Kyoto..."
           />
         </label>
+        {focusPrefecture !== 'Japan' && (
+          <div className="explore__trip-focus" role="status">
+            <p>
+              {searchLocation.trim().toLocaleLowerCase() === focusPrefecture.toLocaleLowerCase()
+                ? `Showing places in ${focusPrefecture}, based on your itinerary.`
+                : `Your itinerary is focused on ${focusPrefecture}. You’re exploring ${searchLocation}.`}
+            </p>
+            <div className="explore__prefecture-suggestions">
+              <span>Also explore</span>
+              {otherPrefectureSuggestions.map((prefecture) => (
+                <button
+                  type="button"
+                  key={prefecture}
+                  onClick={() => {
+                    setSearchLocation(prefecture);
+                    setSearchQuery('');
+                    setSelectedPlace(null);
+                  }}
+                  aria-pressed={searchLocation.trim().toLocaleLowerCase() === prefecture.toLocaleLowerCase()}
+                >
+                  {prefecture}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="explore__search">
           <Search className="explore__search-icon" />
           <input

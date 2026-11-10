@@ -40,7 +40,7 @@ interface ItineraryProps {
       transportDurationMinutes?: number;
       transportMode?: string;
       transportRouteSteps?: Activity['transportRouteSteps'];
-      transportEstimateSource?: 'demo' | 'manual' | 'otp';
+      transportEstimateSource?: 'demo' | 'manual' | 'otp' | 'google-routes' | 'google-directions';
       latitude?: number;
       longitude?: number;
     },
@@ -179,7 +179,7 @@ export default function Itinerary({
       transportDurationMinutes?: number;
       transportMode?: string;
       transportRouteSteps?: Activity['transportRouteSteps'];
-      transportEstimateSource?: 'demo' | 'manual' | 'otp';
+      transportEstimateSource?: 'demo' | 'manual' | 'otp' | 'google-routes' | 'google-directions';
       latitude?: number;
       longitude?: number;
     },
@@ -407,7 +407,7 @@ export default function Itinerary({
     }
   };
 
-  const findOtpRoutes = async () => {
+  const findTransitRoutes = async () => {
     if (!activeActivity) return;
     setRouteStatus('');
     setRoutePlaceLookup(null);
@@ -452,9 +452,24 @@ export default function Itinerary({
     setRouteOptions([]);
     setSelectedRouteIndex(0);
     try {
+      const withJapanContext = (name: string) => /\bJapan\b/i.test(name) ? name : `${name}, Japan`;
+      const fromName = previousTransitActivity
+        ? withJapanContext([
+          previousTransitActivity.title,
+          previousTransitActivity.locationName,
+        ].filter(Boolean).join(', '))
+        : currentTransitOrigin.name.trim() && currentTransitOrigin.name.trim().toLowerCase() !== 'current location'
+          ? withJapanContext(currentTransitOrigin.name.trim())
+          : undefined;
+      const toName = withJapanContext([
+        activeActivity.title,
+        activeActivity.locationName,
+      ].filter(Boolean).join(', '));
       const routes = await api.fetchTransitRoutes({
         from,
         to: { latitude: activeActivity.latitude, longitude: activeActivity.longitude },
+        fromName,
+        toName,
         date: routeDate,
         time: routeTime,
       });
@@ -463,9 +478,9 @@ export default function Itinerary({
       setSelectedActivity((current) => current?.id === activeActivity.id
         ? { ...current, transportRouteOptions: routes }
         : current);
-      if (routes.length === 0) setRouteError('No train or subway route was found for this time in the loaded transit data. Routes using buses or other transport are not shown.');
+      if (routes.length === 0) setRouteError('Google Maps did not find a supported train or subway route for this trip and time. Routes using buses or other transport are not shown.');
     } catch (error) {
-      setRouteError(error instanceof Error ? error.message : 'OpenTripPlanner could not find routes.');
+      setRouteError(error instanceof Error ? error.message : 'Google Maps could not find transit routes.');
     } finally {
       setIsFindingRoutes(false);
     }
@@ -533,7 +548,7 @@ export default function Itinerary({
     );
   };
 
-  const applyOtpRoute = () => {
+  const applyTransitRoute = () => {
     const route = orderedRouteOptions[selectedRouteIndex];
     if (!route || !activeActivity) return;
     updateActivityTransport(activeActivity.id, {
@@ -542,7 +557,7 @@ export default function Itinerary({
       transportDurationMinutes: route.durationMinutes,
       transportMode: route.mode,
       transportRouteSteps: route.steps,
-      transportEstimateSource: 'otp',
+      transportEstimateSource: 'google-directions',
     });
   };
 
@@ -666,9 +681,9 @@ export default function Itinerary({
                     </div>
                   </div>
                   <p className="itinerary__detail-transit-disclaimer">
-                    {activeActivity.transportEstimateSource === 'otp'
-                      ? 'Live train/subway route from OpenTripPlanner. Fare is shown only when the transit data provides it.'
-                      : 'We’ll show train/subway routes and fares from the live transit data. Bus and other transport routes are not shown.'}
+                    {activeActivity.transportEstimateSource === 'google-directions'
+                      ? 'Live train/subway route from Google Maps. Fare is shown only when available.'
+                      : 'Find train/subway routes from Google Maps. Bus and other transport routes are not shown.'}
                   </p>
                   <div className="itinerary__transit-leg-fields">
                     {activeActivityIndex === 0 && (
@@ -754,18 +769,18 @@ export default function Itinerary({
                       </select>
                     </label>
                   </div>
-                  <button type="button" onClick={() => void findOtpRoutes()} disabled={isFindingRoutes || isFindingPlaceCoordinates}>
+                  <button type="button" onClick={() => void findTransitRoutes()} disabled={isFindingRoutes || isFindingPlaceCoordinates}>
                     {isFindingRoutes ? 'Finding train routes…' : isFindingPlaceCoordinates ? 'Finding place…' : 'Find train/subway route'}
                   </button>
                   {routeError && <p className="itinerary__route-note" role="alert">{routeError}</p>}
                   {routeStatus && <p className="itinerary__route-note" role="status">{routeStatus}</p>}
                   {orderedRouteOptions.length > 0 && (
-                    <div className="itinerary__otp-route-list" role="group" aria-label="OpenTripPlanner route options">
+                    <div className="itinerary__transit-route-list" role="group" aria-label="Google Maps transit route options">
                       {orderedRouteOptions.map((route, index) => (
                         <button
                           key={`${route.durationMinutes}-${route.distanceKm}-${route.mode}-${index}`}
                           type="button"
-                          className={`itinerary__otp-route-option ${selectedRouteIndex === index ? 'itinerary__otp-route-option--selected' : ''}`}
+                          className={`itinerary__transit-route-option ${selectedRouteIndex === index ? 'itinerary__transit-route-option--selected' : ''}`}
                           aria-pressed={selectedRouteIndex === index}
                           onClick={() => setSelectedRouteIndex(index)}
                         >
@@ -774,9 +789,9 @@ export default function Itinerary({
                               .filter(Boolean)
                               .join(' · ') || `Route option ${index + 1}`}
                           </strong>
-                          <span>{route.fareAmount !== undefined ? `¥${route.fareAmount.toLocaleString()}` : 'Fare not provided by transit data'}</span>
+                          <span>{route.fareAmount !== undefined ? `¥${route.fareAmount.toLocaleString()}` : 'Fare not provided by Google Maps'}</span>
                           <span>{route.durationMinutes} min · {route.transfers} transfers</span>
-                          <span className="itinerary__otp-route-steps">
+                          <span className="itinerary__transit-route-steps">
                             {route.steps.map((step, stepIndex) => (
                               <span key={`${step.line}-${stepIndex}`}>
                                 {stepIndex > 0 ? 'Change to ' : ''}
@@ -786,7 +801,7 @@ export default function Itinerary({
                           </span>
                         </button>
                       ))}
-                      <button type="button" onClick={applyOtpRoute}>Save selected route to itinerary</button>
+                      <button type="button" onClick={applyTransitRoute}>Save selected route to itinerary</button>
                     </div>
                   )}
                   {orderedRouteOptions.length === 0 && activeActivity.transportRouteSteps?.length ? (

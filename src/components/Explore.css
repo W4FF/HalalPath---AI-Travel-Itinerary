@@ -80,6 +80,11 @@
 .explore__location-field { @apply flex flex-wrap items-center gap-x-2 gap-y-1 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-sm text-[10px] font-bold uppercase tracking-wider text-slate-500; }
 .explore__location-icon { @apply w-4 h-4 text-emerald-700; }
 .explore__location-field input { @apply min-w-0 grow bg-transparent text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none placeholder:text-slate-400; }
+.explore__trip-focus { @apply flex flex-col gap-2 rounded-2xl border border-emerald-100 bg-emerald-50/70 px-4 py-3 text-[10px] font-semibold leading-relaxed text-emerald-900; }
+.explore__prefecture-suggestions { @apply flex flex-wrap items-center gap-1.5; }
+.explore__prefecture-suggestions > span { @apply mr-1 text-[9px] font-bold uppercase tracking-wider text-emerald-800; }
+.explore__prefecture-suggestions button { @apply rounded-full border border-emerald-200 bg-white px-3 py-1 text-[10px] font-bold text-emerald-800 hover:border-emerald-500 hover:bg-emerald-100; }
+.explore__prefecture-suggestions button[aria-pressed="true"] { @apply border-emerald-700 bg-emerald-700 text-white; }
 .explore__search { @apply relative; }
 .explore__search-icon { @apply absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5; }
 .explore__search-input { @apply w-full h-14 pl-12 pr-12 rounded-2xl border border-slate-200 bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 outline-none transition-all text-xs font-semibold shadow-inner text-slate-800; }

@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "node server.js --dev",
     "build": "vite build",
+    "test:transit": "node --test tests/transitRoutes.test.js",
+    "test:explore": "node --import tsx --test tests/tripPrefecture.test.ts",
     "preview": "node server.js",
     "start": "node server.js",
     "clean": "rm -rf dist",

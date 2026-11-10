@@ -3,6 +3,7 @@ import express from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { convertGoogleDirectionsTransitRoutes, createGoogleDirectionsTransitUrl } from './transitRoutes.js';
 import { createServer as createViteServer } from 'vite';
 import { registerAuthRoutes } from './auth.js';
 
@@ -484,23 +485,21 @@ app.post('/api/ai/itinerary-import', express.text({ limit: '64kb', type: 'text/p
   }
 });
 
+function googleDirectionsApiKey(response) {
+  const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+  if (!apiKey) {
+    response.status(503).json({
+      error: 'Google transit routing is not configured. Set GOOGLE_MAPS_API_KEY in .env.local, enable Directions API (Legacy) and billing if available for your project, then restart the server.',
+    });
+    return null;
+  }
+  return apiKey;
+}
+
 app.post('/api/transit/routes', async (request, response) => {
-  const otpUrl = process.env.OTP_GRAPHQL_URL
-    || 'http://127.0.0.1:8081/otp/routers/default/index/graphql';
-
-  let endpoint;
-  try {
-    endpoint = new URL(otpUrl);
-  } catch {
-    response.status(503).json({ error: 'OTP_GRAPHQL_URL must be a valid HTTP or HTTPS URL.' });
-    return;
-  }
-  if (!['http:', 'https:'].includes(endpoint.protocol)) {
-    response.status(503).json({ error: 'OTP_GRAPHQL_URL must use HTTP or HTTPS.' });
-    return;
-  }
-
-  const { from, to, date, time } = request.body ?? {};
+  const apiKey = googleDirectionsApiKey(response);
+  if (!apiKey) return;
+  const { from, to, fromName, toName, date, time } = request.body ?? {};
   const isCoordinate = (value) =>
     value &&
     typeof value === 'object' &&
@@ -514,8 +513,20 @@ app.post('/api/transit/routes', async (request, response) => {
     response.status(400).json({ error: 'Enter valid latitude and longitude for both route endpoints.' });
     return;
   }
+  if (
+    (fromName !== undefined && (typeof fromName !== 'string' || fromName.length > 240)) ||
+    (toName !== undefined && (typeof toName !== 'string' || toName.length > 240))
+  ) {
+    response.status(400).json({ error: 'Route place names must be no more than 240 characters.' });
+    return;
+  }
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     response.status(400).json({ error: 'Choose a valid travel date.' });
+    return;
+  }
+  const parsedDate = new Date(`${date}T00:00:00.000Z`);
+  if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
+    response.status(400).json({ error: 'Choose a valid calendar date.' });
     return;
   }
   if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
@@ -523,176 +534,69 @@ app.post('/api/transit/routes', async (request, response) => {
     return;
   }
 
-  const query = `
-    query ItineraryRoutes($from: InputCoordinates!, $to: InputCoordinates!, $date: String!, $time: String!) {
-      plan(from: $from, to: $to, date: $date, time: $time, numItineraries: 5) {
-        itineraries {
-          duration
-          numberOfTransfers
-          legs {
-            mode
-            distance
-            duration
-            from { name }
-            to { name }
-            route { shortName longName }
-            fareProducts {
-              id
-              product {
-                name
-                ... on DefaultFareProduct {
-                  price {
-                    amount
-                    currency { code }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  `;
+  const departure = new Date(`${date}T${time}:00+09:00`);
+  const now = Date.now();
+  const sevenDays = 7 * 24 * 60 * 60 * 1000;
+  const oneHundredDays = 100 * 24 * 60 * 60 * 1000;
+  if (departure.getTime() < now - sevenDays || departure.getTime() > now + oneHundredDays) {
+    response.status(400).json({
+      error: 'Google transit schedules are available for dates from 7 days ago through 100 days ahead.',
+    });
+    return;
+  }
 
   try {
-    const upstream = await fetch(endpoint, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query,
-        variables: {
-          from: { lat: from.latitude, lon: from.longitude },
-          to: { lat: to.latitude, lon: to.longitude },
-          date,
-          time,
-        },
-      }),
-      signal: AbortSignal.timeout(20_000),
+    const url = createGoogleDirectionsTransitUrl({
+      from,
+      to,
+      fromName,
+      toName,
+      date,
+      time,
+      apiKey,
     });
+    const upstream = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    const result = await upstream.json().catch(() => null);
     if (!upstream.ok) {
-      console.error(`OpenTripPlanner returned HTTP ${upstream.status}.`);
-      response.status(503).json({
-        error: upstream.status === 401 || upstream.status === 403 || upstream.status === 404
-          ? `The configured transit endpoint returned HTTP ${upstream.status}. Check OTP_GRAPHQL_URL and confirm OpenTripPlanner is running at that address.`
-          : `OpenTripPlanner returned HTTP ${upstream.status}. Confirm the OTP graph and transit schedule data are loaded.`,
+      console.error(`Google Directions API returned HTTP ${upstream.status}.`);
+      response.status(upstream.status === 429 ? 429 : 502).json({
+        error: 'Google Directions API is temporarily unavailable. Check the server log and try again.',
       });
       return;
     }
 
-    const result = await upstream.json();
-    if (Array.isArray(result.errors) && result.errors.length > 0) {
-      console.error('OpenTripPlanner GraphQL request failed:', result.errors);
-      const details = result.errors
-        .map((item) => item && typeof item.message === 'string' ? item.message : '')
-        .filter(Boolean)
-        .join('; ')
-        .slice(0, 300);
-      response.status(502).json({
-        error: `OpenTripPlanner rejected the route request. Confirm the graph and transit schedule data are loaded and the API matches OTP 2.7.${details ? ` Details: ${details}` : ''}`,
+    if (result?.status === 'ZERO_RESULTS') {
+      response.json({ routes: [] });
+      return;
+    }
+    if (result?.status !== 'OK') {
+      const detail = typeof result?.error_message === 'string'
+        ? result.error_message.slice(0, 300)
+        : '';
+      console.error('Google Directions API rejected the request:', result?.status, detail);
+      const legacyUnavailable = result?.status === 'REQUEST_DENIED';
+      response.status(result?.status === 'INVALID_REQUEST' ? 400 : legacyUnavailable ? 503 : 502).json({
+        error: legacyUnavailable
+          ? 'Google Directions API (Legacy) is not enabled or is blocked by this key. Try enabling it and allow it in the key restrictions; new Cloud projects cannot enable this legacy API. If it is unavailable, the app needs a separate OTP integration and compatible transit feed.'
+          : result?.status === 'OVER_QUERY_LIMIT' || result?.status === 'OVER_DAILY_LIMIT'
+            ? 'Google Directions API quota or billing limit reached. Check the Cloud project quota and billing.'
+            : `Google Directions could not calculate this trip${detail ? `: ${detail}` : '.'}`,
       });
       return;
     }
 
-    const itineraries = result.data?.plan?.itineraries;
-    if (!Array.isArray(itineraries)) {
-      throw new Error('OpenTripPlanner returned an unexpected itinerary response.');
-    }
-
-    const routes = itineraries.map((itinerary) => {
-      if (
-        !Number.isFinite(itinerary.duration) ||
-        itinerary.duration < 0 ||
-        !Number.isInteger(itinerary.numberOfTransfers) ||
-        itinerary.numberOfTransfers < 0 ||
-        !Array.isArray(itinerary.legs)
-      ) {
-        throw new Error('OpenTripPlanner returned an invalid itinerary.');
-      }
-
-      const fareProducts = new Map();
-      const modes = new Set();
-      const steps = [];
-      let distanceMeters = 0;
-      let hasCompleteJpyFare = true;
-      let hasUnsupportedTransitMode = false;
-
-      for (const leg of itinerary.legs) {
-        if (
-          !leg ||
-          typeof leg.mode !== 'string' ||
-          !Number.isFinite(leg.distance) ||
-          leg.distance < 0 ||
-          (leg.fareProducts !== null && leg.fareProducts !== undefined && !Array.isArray(leg.fareProducts))
-        ) {
-          throw new Error('OpenTripPlanner returned an invalid route leg.');
-        }
-
-        distanceMeters += leg.distance;
-        if (leg.mode !== 'WALK') {
-          modes.add(leg.mode);
-          if (!['RAIL', 'SUBWAY'].includes(leg.mode)) hasUnsupportedTransitMode = true;
-          else {
-            steps.push({
-              line: leg.route?.shortName || leg.route?.longName || (leg.mode === 'SUBWAY' ? 'Subway' : 'Train'),
-              from: leg.from?.name || 'Boarding station',
-              to: leg.to?.name || 'Alighting station',
-              durationMinutes: Number.isFinite(leg.duration) ? Math.round(leg.duration / 60) : 0,
-            });
-          }
-        }
-
-        const legFareProducts = leg.fareProducts ?? [];
-        if (leg.mode !== 'WALK' && legFareProducts.length === 0) hasCompleteJpyFare = false;
-        for (const fareProductUse of legFareProducts) {
-          if (!fareProductUse || typeof fareProductUse.id !== 'string' || !fareProductUse.product) {
-            hasCompleteJpyFare = false;
-            continue;
-          }
-          if (fareProducts.has(fareProductUse.id)) continue;
-
-          const price = fareProductUse.product.price;
-          if (
-            !price ||
-            typeof price.currency?.code !== 'string' ||
-            price.currency.code !== 'JPY' ||
-            !Number.isFinite(price.amount) ||
-            price.amount < 0
-          ) {
-            hasCompleteJpyFare = false;
-            continue;
-          }
-          fareProducts.set(fareProductUse.id, price.amount);
-        }
-      }
-
-      const fareAmount = hasCompleteJpyFare && fareProducts.size > 0
-        ? Math.round([...fareProducts.values()].reduce((sum, amount) => sum + amount, 0))
-        : undefined;
-
-      return {
-        durationMinutes: Math.round(itinerary.duration / 60),
-        distanceKm: Number((distanceMeters / 1000).toFixed(1)),
-        ...(fareAmount === undefined ? {} : { fareAmount }),
-        mode: [...modes].join(' / ') || 'Walk',
-        transfers: itinerary.numberOfTransfers,
-        steps,
-        hasUnsupportedTransitMode,
-      };
-    }).filter((route) => route.steps.length > 0 && !route.hasUnsupportedTransitMode)
-      .map(({ hasUnsupportedTransitMode: _ignored, ...route }) => route);
-
-    response.json({ routes });
+    response.json({ routes: convertGoogleDirectionsTransitRoutes(result) });
   } catch (error) {
-    console.error('OpenTripPlanner route request failed:', error);
+    console.error('Google Directions transit request failed:', error instanceof Error
+      ? { name: error.name, causeCode: error.cause?.code }
+      : 'Unknown error');
     const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
-    const networkError = ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EHOSTUNREACH']
-      .includes(error?.cause?.code);
-    response.status(timedOut ? 504 : 503).json({
+    response.status(timedOut ? 504 : 502).json({
       error: timedOut
-        ? 'OpenTripPlanner took too long to calculate this route. Try again.'
-        : networkError
-          ? 'Cannot connect to OpenTripPlanner. Start the OTP server, load a graph with compatible transit schedule data, and verify OTP_GRAPHQL_URL.'
-          : 'OpenTripPlanner returned an invalid response. Check the server log and confirm the configured endpoint uses the expected OTP GraphQL API.',
+        ? 'Google Directions took too long to calculate this route. Try again.'
+        : error instanceof Error
+          ? error.message
+          : 'Google Directions returned an invalid response.',
     });
   }
 });

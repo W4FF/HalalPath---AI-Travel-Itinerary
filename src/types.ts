@@ -61,7 +61,7 @@ export interface Activity {
     durationMinutes: number;
   }>;
   transportRouteOptions?: TransitRouteOption[];
-  transportEstimateSource?: 'demo' | 'manual' | 'otp';
+  transportEstimateSource?: 'demo' | 'manual' | 'otp' | 'google-routes' | 'google-directions';
 }
 
 export interface SavedTrip {
