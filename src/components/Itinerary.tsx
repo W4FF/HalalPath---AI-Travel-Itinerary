@@ -7,6 +7,13 @@ import { requestPlacePriceEstimate, PlacePriceEstimate } from '../utils/aiServic
 import { addDaysToDate, formatTripDate, getDayNumberForDate, getTodayDateString, isDateString } from '../utils/itineraryDate';
 import { splitTripDestinations } from '../utils/tripDestinations';
 import { ImportedItineraryMetadata } from '../utils/itineraryExport';
+import {
+  findActivityConflicts,
+  formatMinutes,
+  getPrayerCity,
+  parseActivityTimeRange,
+  splitActivityAroundInterruption,
+} from '../utils/itineraryScheduling';
 import ItineraryImport from './ItineraryImport';
 
 interface ItineraryProps {
@@ -88,7 +95,15 @@ export default function Itinerary({
   onOpenShareModal,
   onSaveTrip,
 }: ItineraryProps) {
-  const dayActivities = itinerary.filter((activity) => (activity.dayNumber ?? 1) === selectedDay);
+  const dayActivities = itinerary
+    .filter((activity) => (activity.dayNumber ?? 1) === selectedDay)
+    .sort((first, second) =>
+      (parseActivityTimeRange(first.timeRange)?.start ?? Number.MAX_SAFE_INTEGER)
+      - (parseActivityTimeRange(second.timeRange)?.start ?? Number.MAX_SAFE_INTEGER),
+    );
+  const activityConflicts = findActivityConflicts(dayActivities);
+  const selectedDate = addDaysToDate(tripStartDate, selectedDay - 1);
+  const prayerCity = getPrayerCity(tripDestination, dayActivities);
   const tripLocations = splitTripDestinations(tripDestination);
   const dayTransportFare = dayActivities.reduce(
     (sum, activity) => sum + (activity.transportFare ?? (activity.category === 'Transit' ? activity.costAmount : 0)),
@@ -141,6 +156,9 @@ export default function Itinerary({
   const [locationStatus, setLocationStatus] = useState('');
   const [routeStatus, setRouteStatus] = useState('');
   const [routeError, setRouteError] = useState('');
+  const [dayPrayerTimes, setDayPrayerTimes] = useState<Array<{ name: string; time: string }>>([]);
+  const [isLoadingPrayerTimes, setIsLoadingPrayerTimes] = useState(false);
+  const [prayerTimesError, setPrayerTimesError] = useState('');
   const activeActivity = selectedActivity
     ? itinerary.find((activity) => activity.id === selectedActivity.id) ?? selectedActivity
     : null;
@@ -162,6 +180,53 @@ export default function Itinerary({
       setPlaceSearchLocation(tripLocations[0] || 'Japan');
     }
   }, [placeSearchLocation, tripDestination]);
+
+  useEffect(() => {
+    if (!prayerCity) {
+      setDayPrayerTimes([]);
+      setPrayerTimesError('Set a supported Japanese city as the trip destination to load local prayer times.');
+      setIsLoadingPrayerTimes(false);
+      return;
+    }
+
+    const [year, month, day] = selectedDate.split('-');
+    const prayerDate = `${day}-${month}-${year}`;
+    const controller = new AbortController();
+    async function fetchDayPrayerTimes() {
+      setIsLoadingPrayerTimes(true);
+      setPrayerTimesError('');
+      try {
+        const response = await fetch(
+          `https://api.aladhan.com/v1/timingsByCity/${prayerDate}?city=${encodeURIComponent(prayerCity)}&country=Japan&method=2`,
+          { signal: controller.signal },
+        );
+        if (!response.ok) throw new Error(`Prayer times request failed (${response.status}).`);
+        const json = await response.json();
+        const timings = json.data?.timings;
+        if (json.code !== 200 || !timings) throw new Error('Prayer times service returned an invalid response.');
+
+        const prayers = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
+          .flatMap((name) => {
+            const match = String(timings[name] ?? '').match(/^(\d{1,2}):(\d{2})/);
+            if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) return [];
+            return [{ name, time: `${String(Number(match[1])).padStart(2, '0')}:${match[2]}` }];
+          });
+        if (prayers.length === 0) throw new Error('Prayer times service did not return valid prayer times.');
+        setDayPrayerTimes(prayers);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error('Error fetching itinerary prayer times:', error);
+          setDayPrayerTimes([]);
+          setPrayerTimesError(error instanceof Error ? error.message : 'Unable to load prayer times.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsLoadingPrayerTimes(false);
+      }
+    }
+
+    fetchDayPrayerTimes();
+    return () => controller.abort();
+  }, [prayerCity, selectedDate]);
 
   useEffect(() => {
     priceEstimateRequestId.current += 1;
@@ -331,6 +396,37 @@ export default function Itinerary({
     setFormError('');
     setShowManualForm(false);
     setShowAddOptions(false);
+  };
+
+  const handleSplitActivity = (activity: Activity, interruption: Activity) => {
+    const split = splitActivityAroundInterruption(
+      activity,
+      interruption,
+      `continued-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    );
+    if (!split) return;
+    onUpdateActivity(activity.id, {
+      title: split[0].title,
+      timeRange: split[0].timeRange,
+    });
+    onAddActivity(split[1]);
+  };
+
+  const addPrayerSuggestion = (prayer: { name: string; time: string }) => {
+    const [hour, minute] = prayer.time.split(':').map(Number);
+    const startMinutes = hour * 60 + minute;
+    if (startMinutes + 20 >= 24 * 60) return;
+    const endTime = formatMinutes(startMinutes + 20);
+    onAddActivity({
+      id: `prayer-${selectedDay}-${prayer.name.toLowerCase()}-${prayer.time.replace(':', '')}`,
+      timeRange: `${prayer.time} - ${endTime}`,
+      title: `${prayer.name} prayer break`,
+      description: `A suggested 20-minute prayer break for ${prayer.name} in ${prayerCity ?? tripDestination}. Confirm a suitable prayer space nearby.`,
+      category: 'Prayer',
+      costLabel: 'Free',
+      costAmount: 0,
+      dayNumber: selectedDay,
+    });
   };
 
   const estimateActivityPrice = async () => {
@@ -966,6 +1062,70 @@ export default function Itinerary({
             <strong>¥{dayTransportFare.toLocaleString()}</strong>
             <span>{dayTransportDistance.toFixed(1)} km</span>
           </div>
+
+          <section className="itinerary__prayer-suggestions" aria-label={`Prayer suggestions for Day ${selectedDay}`}>
+            <div className="itinerary__prayer-suggestions-heading">
+              <div>
+                <h3>Prayer time suggestions</h3>
+                <p>{prayerCity ? `${prayerCity} · ${formatTripDate(selectedDate)}` : 'Prayer times use your trip city.'}</p>
+              </div>
+              <span>20 min each</span>
+            </div>
+            {isLoadingPrayerTimes ? (
+              <p className="itinerary__prayer-status" role="status">Loading local prayer times…</p>
+            ) : prayerTimesError ? (
+              <p className="itinerary__prayer-status itinerary__prayer-status--error" role="status">{prayerTimesError}</p>
+            ) : (
+              <div className="itinerary__prayer-times">
+                {dayPrayerTimes.map((prayer) => {
+                  const alreadyAdded = dayActivities.some((activity) =>
+                    activity.category === 'Prayer'
+                    && activity.title === `${prayer.name} prayer break`
+                    && activity.timeRange.startsWith(`${prayer.time} -`),
+                  );
+                  return (
+                    <button
+                      type="button"
+                      key={prayer.name}
+                      disabled={alreadyAdded}
+                      onClick={() => addPrayerSuggestion(prayer)}
+                      aria-label={alreadyAdded
+                        ? `${prayer.name} prayer break already added at ${prayer.time}`
+                        : `Add ${prayer.name} prayer break at ${prayer.time}`}
+                    >
+                      <span>{prayer.name}</span>
+                      <strong>{prayer.time}</strong>
+                      <span>{alreadyAdded ? 'Added' : 'Add'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {activityConflicts.length > 0 && (
+            <section className="itinerary__conflicts" aria-label="Schedule conflicts" role="status">
+              <h3>Schedule conflicts</h3>
+              {activityConflicts.map(({ first, second, splitActivity, interruptingActivity }) => (
+                <div className="itinerary__conflict" key={`${first.id}-${second.id}`}>
+                  <p>
+                    <strong>{first.title}</strong> ({first.timeRange}) overlaps with{' '}
+                    <strong>{second.title}</strong> ({second.timeRange}).
+                  </p>
+                  {splitActivity && interruptingActivity ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSplitActivity(splitActivity, interruptingActivity)}
+                    >
+                      Split {splitActivity.title} around {interruptingActivity.title}
+                    </button>
+                  ) : (
+                    <span>Adjust one of these times to avoid the overlap.</span>
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
 
           <div className="itinerary__activity-list">
             {dayActivities.length === 0 && (

@@ -67,3 +67,5 @@ In the itinerary, select a stop and choose **Find train/subway route**. HalalPat
 Google Directions API usage may incur charges under the associated Cloud billing account. Review current Google Maps Platform pricing and set API quotas before enabling route search. The old local OTP files and startup script are not used by the app's route search.
 
 The itinerary's **Estimate price** action calls Gemini for an approximate planning range. It is not a live venue lookup or confirmed price; check current costs with the venue. It requires a working `GEMINI_API_KEY`, an enabled model, and available API quota.
+
+The itinerary highlights overlapping activities and offers to split a sightseeing stop around a contained event, such as a meal; the continuation does not duplicate its planned cost or transit fare. For supported Japanese cities, the selected day's Aladhan prayer times are shown as optional 20-minute prayer-break suggestions. Added prayer breaks join the itinerary and can be split around overlapping sightseeing time. Confirm prayer times and a suitable place to pray locally.

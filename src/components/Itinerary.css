@@ -38,7 +38,23 @@
 .itinerary__activity-row { @apply relative flex gap-4 pb-6; }
 .itinerary__transit-summary { @apply flex items-center gap-2 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-[10px] font-semibold text-slate-600; }
 .itinerary__transit-summary-icon { @apply w-4 h-4 shrink-0 text-emerald-700; }
-.itinerary__transit-summary strong { @apply ml-auto text-xs font-black text-emerald-800; }
+
+.itinerary__prayer-suggestions { @apply rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4; }
+.itinerary__prayer-suggestions-heading { @apply flex flex-wrap items-center justify-between gap-2; }
+.itinerary__prayer-suggestions-heading h3, .itinerary__conflicts h3 { @apply text-xs font-bold text-slate-800; }
+.itinerary__prayer-suggestions-heading p { @apply mt-1 text-[10px] text-slate-500; }
+.itinerary__prayer-suggestions-heading > span { @apply rounded-full bg-white px-2.5 py-1 text-[9px] font-bold text-emerald-800; }
+.itinerary__prayer-times { @apply mt-3 flex flex-wrap gap-2; }
+.itinerary__prayer-times button { @apply inline-flex items-center gap-2 rounded-xl border border-emerald-100 bg-white px-3 py-2 text-[10px] text-slate-600 hover:border-emerald-500; }
+.itinerary__prayer-times button strong { @apply text-emerald-800; }
+.itinerary__prayer-times button:disabled { @apply cursor-default bg-emerald-100 text-emerald-700; }
+.itinerary__prayer-status { @apply mt-3 text-[10px] text-slate-600; }
+.itinerary__prayer-status--error { @apply text-amber-800; }
+.itinerary__conflicts { @apply rounded-2xl border border-amber-200 bg-amber-50 p-4; }
+.itinerary__conflicts h3 { @apply mb-2 text-amber-900; }
+.itinerary__conflict { @apply flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 py-2 first:border-0 first:pt-0 last:pb-0; }
+.itinerary__conflict p, .itinerary__conflict span { @apply text-[10px] leading-relaxed text-amber-900; }
+.itinerary__conflict button { @apply rounded-lg bg-amber-100 px-3 py-1.5 text-[10px] font-bold text-amber-900 hover:bg-amber-200; }
 .itinerary__transit-leg-fields label { @apply flex flex-col gap-1 text-[9px] font-bold uppercase tracking-wider text-slate-500; }
 .itinerary__transit-leg-fields input, .itinerary__transit-leg-fields select { @apply min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold normal-case tracking-normal text-slate-700 outline-none focus:border-emerald-600; }
 .itinerary__route-note { @apply text-[10px] leading-relaxed text-slate-600; }
