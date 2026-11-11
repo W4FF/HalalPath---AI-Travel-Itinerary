@@ -70,4 +70,6 @@ The itinerary's **Estimate price** action calls Gemini for an approximate planni
 
 The itinerary highlights overlapping activities and offers to split a sightseeing stop around a contained event, such as a meal; the continuation does not duplicate its planned cost or transit fare. For supported Japanese cities, the selected day's Aladhan prayer times are shown as optional 20-minute prayer-break suggestions. Added prayer breaks join the itinerary and can be split around overlapping sightseeing time. Confirm prayer times and a suitable place to pray locally.
 
+The Home **Next Up** card displays the itinerary stop scheduled for the current Japan-local time, or the next upcoming stop. Its Directions button opens Google Maps for that stop. The card reflects the itinerary schedule and does not use GPS to verify the traveler's physical location.
+
 The Prayer Times screen can use **Find places near me** to request GPS permission and search Google Places for nearby mosques and prayer rooms within 5 km. It shows the nearest results with distances and map directions. GPS requires browser permission and a secure context (HTTPS or localhost); the nearby search also requires Places API (New) and `GOOGLE_MAPS_API_KEY`.

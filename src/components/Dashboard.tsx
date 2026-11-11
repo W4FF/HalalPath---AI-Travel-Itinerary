@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import './Dashboard.css';
-import { Clock, Wallet, Utensils, Phone, MapPin, Bell, Menu, Navigation, Check } from 'lucide-react';
+import { Clock, Wallet, Utensils, MapPin, Bell, Menu, Navigation } from 'lucide-react';
 import { formatJapanDate, formatJapanTime, formatPrayerTime, getJapanDateKey, getNextPrayer, type PrayerTime } from '../utils/prayerTime';
 import { formatTripDate } from '../utils/itineraryDate';
+import { getDashboardActivity } from '../utils/dashboardActivity';
+import type { Activity } from '../types';
 
 interface DashboardProps {
   userName: string;
   tripDestination: string;
+  itinerary: Activity[];
   tripStartDate: string;
   tripEndDate: string;
   tripDayCount: number;
@@ -20,6 +23,7 @@ interface DashboardProps {
 export default function Dashboard({
   userName,
   tripDestination,
+  itinerary,
   tripStartDate,
   tripEndDate,
   tripDayCount,
@@ -31,7 +35,6 @@ export default function Dashboard({
 }: DashboardProps) {
   const [now, setNow] = useState(() => new Date());
   const [prayerTimes, setPrayerTimes] = useState<PrayerTime[]>([]);
-  const [directionRequested, setDirectionRequested] = useState(false);
   const nextPrayer = getNextPrayer(prayerTimes, now);
   const nextPrayerTime = formatPrayerTime(nextPrayer?.time ?? '');
   const japanDateKey = getJapanDateKey(now);
@@ -40,6 +43,14 @@ export default function Dashboard({
     : tripDestination.toLowerCase().includes('japan')
       ? tripDestination
       : `${tripDestination}, Japan`;
+  const dashboardStop = getDashboardActivity(itinerary, tripStartDate, now);
+  const stop = dashboardStop?.activity;
+  const directionsDestination = stop
+    ? stop.latitude !== undefined && stop.longitude !== undefined
+    ? `${stop.latitude},${stop.longitude}`
+    : [stop.title, stop.locationName, 'Japan'].filter(Boolean).join(', ')
+    : '';
+  const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(directionsDestination)}`;
 
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 1000);
@@ -190,63 +201,57 @@ export default function Dashboard({
 
       {/* Next Up Activity Card */}
       <article className="dashboard__next-up">
-        {/* Card Image banner */}
         <div className="dashboard__image-banner">
-          <img
-            src="https://lh3.googleusercontent.com/aida-public/AB6AXuC-YCXXS9B6bOIXSFLGCaw806FMnn6OODS8izKryW52Aepx8OUPPuXajPz9GMlh7NpnbHGF8W7Qd9v-yL_gKXqctug5wuEYZgCGj1Ka5Te9-iSk5SPtogxoAupgINWkdoHb3cmGcbCiWB_zvSzsRw9cRrItG-3WXqCB2sm0t4ElIAnT6WdQ115xYmkt_1Tollfi3nu7pvMZ9zBaMmV6JmwYM22GaZXK_HZH58gst6llm9Y-4BsG27hsRyqnl7wIjfZ-bNCIRPBHBI7O"
-            alt="Matsuri Halal Ramen Bowl"
-            className="dashboard__image"
-          />
           <div className="dashboard__image-shade"></div>
+          <MapPin className="dashboard__next-up-pin" aria-hidden="true" />
           <div className="dashboard__image-caption">
             <span className="dashboard__certification">
-              <Utensils className="dashboard__certification-icon" /> Halal Certified
+              {stop?.category === 'Halal Food' || stop?.category === 'Dining'
+                ? <Utensils className="dashboard__certification-icon" />
+                : <MapPin className="dashboard__certification-icon" />}
+              {stop?.category ?? 'Itinerary'}
             </span>
-            <span className="dashboard__activity-time">
-              13:30 PM
-            </span>
+            <span className="dashboard__activity-time">{stop?.timeRange ?? formatJapanTime(now)}</span>
           </div>
         </div>
 
-        {/* Content body */}
         <div className="dashboard__activity-content">
           <div>
             <h3 className="dashboard__activity-label">
-              Next Up
+              {dashboardStop?.status ?? 'Itinerary'}
             </h3>
             <h4 className="dashboard__activity-title">
-              Matsuri Halal Restaurant
+              {stop?.title ?? 'No upcoming activity'}
             </h4>
             <p className="dashboard__activity-description">
-              Authentic Japanese cuisine with full Halal certification. Extremely popular for its traditional ramen, savory okonomiyaki, and friendly Muslim staff.
+              {stop
+                ? stop.locationName || stop.description
+                : 'Add activities to your itinerary to see where to go next.'}
             </p>
+            {stop && (
+              <p className="dashboard__activity-schedule-note">
+                {dashboardStop?.status === 'Current stop'
+                  ? 'Based on your itinerary schedule; GPS is not tracking your position.'
+                  : `Day ${stop.dayNumber ?? 1} · ${stop.timeRange}`}
+              </p>
+            )}
           </div>
 
           <div className="dashboard__activity-actions">
-            <button
-              onClick={() => {
-                setDirectionRequested(true);
-                setTimeout(() => setDirectionRequested(false), 2500);
-              }}
-              className="dashboard__directions-button"
-            >
-              {directionRequested ? (
-                <>
-                  <Check className="dashboard__directions-feedback-icon" /> Directions Opened!
-                </>
-              ) : (
-                <>
-                  <Navigation className="dashboard__navigation-icon" /> Directions
-                </>
-              )}
-            </button>
-            <a
-              href="tel:+81312345678"
-              className="dashboard__contact-button"
-              title="Call Restaurant"
-            >
-              <Phone className="dashboard__contact-icon" />
-            </a>
+            {stop ? (
+              <a
+                href={directionsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="dashboard__directions-button"
+              >
+                <Navigation className="dashboard__navigation-icon" /> Directions
+              </a>
+            ) : (
+              <button type="button" className="dashboard__directions-button" disabled>
+                No destination available
+              </button>
+            )}
           </div>
         </div>
       </article>

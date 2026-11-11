@@ -141,7 +141,7 @@
 }
 
 .dashboard__image-banner {
-  @apply h-48 bg-slate-100 relative w-full overflow-hidden;
+  @apply h-48 bg-linear-to-br from-emerald-950 via-emerald-800 to-slate-700 relative w-full overflow-hidden;
 }
 
 .dashboard__image {
@@ -154,6 +154,10 @@
 
 .dashboard__image-shade {
   @apply absolute inset-0 bg-linear-to-t from-slate-950/85 via-transparent to-transparent;
+}
+
+.dashboard__next-up-pin {
+  @apply absolute left-1/2 top-1/2 h-14 w-14 -translate-x-1/2 -translate-y-1/2 text-white/80;
 }
 
 .dashboard__image-caption {
@@ -188,12 +192,16 @@
   @apply text-xs text-slate-500 mt-2 leading-relaxed;
 }
 
+.dashboard__activity-schedule-note {
+  @apply mt-2 text-[10px] font-semibold text-emerald-700;
+}
+
 .dashboard__activity-actions {
   @apply mt-5 flex gap-2.5;
 }
 
 .dashboard__directions-button {
-  @apply grow bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 active:scale-[0.98] shadow-md text-xs uppercase tracking-wider;
+  @apply grow bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 active:scale-[0.98] shadow-md text-xs uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-60;
 }
 
 .dashboard__contact-button {
