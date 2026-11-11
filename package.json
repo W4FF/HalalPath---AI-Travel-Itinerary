@@ -10,6 +10,7 @@
     "test:explore": "node --import tsx --test tests/tripPrefecture.test.ts",
     "test:planner": "node --import tsx --test tests/itineraryFallback.test.ts",
     "test:scheduling": "node --import tsx --test tests/itineraryScheduling.test.ts",
+    "test:dashboard": "node --import tsx --test tests/dashboardActivity.test.ts",
     "preview": "node server.js",
     "start": "node server.js",
     "clean": "rm -rf dist",

@@ -746,6 +746,97 @@ app.post('/api/google/places/search', async (request, response) => {
   }
 });
 
+app.post('/api/google/places/nearby-prayer', async (request, response) => {
+  const apiKey = googlePlacesApiKey(response);
+  if (!apiKey) return;
+
+  const { latitude, longitude } = request.body ?? {};
+  if (
+    typeof latitude !== 'number'
+    || !Number.isFinite(latitude)
+    || latitude < -90
+    || latitude > 90
+    || typeof longitude !== 'number'
+    || !Number.isFinite(longitude)
+    || longitude < -180
+    || longitude > 180
+  ) {
+    response.status(400).json({ error: 'A valid GPS latitude and longitude are required.' });
+    return;
+  }
+
+  try {
+    const searchNearby = async (textQuery) => {
+      const upstream = await fetch('https://places.googleapis.com/v1/places:searchText', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': apiKey,
+          'X-Goog-FieldMask': googlePlacesSearchFields,
+        },
+        body: JSON.stringify({
+          textQuery,
+          pageSize: 10,
+          languageCode: 'en',
+          regionCode: 'JP',
+          locationBias: {
+            circle: {
+              center: { latitude, longitude },
+              radius: 5000,
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!upstream.ok) {
+        const error = new Error('Google Places nearby request failed.');
+        error.status = upstream.status;
+        throw error;
+      }
+      return upstream.json();
+    };
+
+    const results = await Promise.all([
+      searchNearby('mosque'),
+      searchNearby('prayer room'),
+    ]);
+
+    const uniquePlaces = new Map();
+    for (const result of results) {
+      for (const place of result.places ?? []) {
+        const placeLatitude = place.location?.latitude;
+        const placeLongitude = place.location?.longitude;
+        if (
+          !place.id
+          || !Number.isFinite(placeLatitude)
+          || !Number.isFinite(placeLongitude)
+        ) continue;
+
+        const toRadians = (degrees) => degrees * Math.PI / 180;
+        const latitudeDifference = toRadians(placeLatitude - latitude);
+        const longitudeDifference = toRadians(placeLongitude - longitude);
+        const haversine = Math.sin(latitudeDifference / 2) ** 2
+          + Math.cos(toRadians(latitude))
+          * Math.cos(toRadians(placeLatitude))
+          * Math.sin(longitudeDifference / 2) ** 2;
+        const distanceMeters = 6_371_000 * 2 * Math.atan2(
+          Math.sqrt(haversine),
+          Math.sqrt(1 - haversine),
+        );
+        if (distanceMeters <= 5000) uniquePlaces.set(place.id, place);
+      }
+    }
+    response.json({ places: [...uniquePlaces.values()] });
+  } catch (error) {
+    console.error('Google nearby prayer place search failed:', error);
+    if (typeof error?.status === 'number') {
+      googlePlacesError(response, error, 'nearby prayer place search');
+      return;
+    }
+    response.status(502).json({ error: 'Nearby mosque and prayer place search is temporarily unavailable.' });
+  }
+});
+
 app.get('/api/google/places/:placeId', async (request, response) => {
   const apiKey = googlePlacesApiKey(response);
   if (!apiKey) return;

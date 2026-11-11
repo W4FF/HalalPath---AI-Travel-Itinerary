@@ -1,7 +1,31 @@
 import React, { useState, useEffect } from 'react';
 import './PrayerSchedule.css';
-import { ArrowLeft, MapPin, Navigation, Compass, BellRing, Bell, Check, Info, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Navigation, Compass, BellRing, Bell, Check, Info, RefreshCw, LocateFixed, LoaderCircle } from 'lucide-react';
 import { formatJapanDate, formatJapanTime, getJapanDateKey, getNextPrayer, type PrayerTime } from '../utils/prayerTime';
+import { api, type GooglePlace } from '../utils/apiService';
+
+interface Coordinates {
+  latitude: number;
+  longitude: number;
+}
+
+function getDistanceKm(from: Coordinates, to: Coordinates): number {
+  const radians = (degrees: number) => degrees * Math.PI / 180;
+  const latitudeDifference = radians(to.latitude - from.latitude);
+  const longitudeDifference = radians(to.longitude - from.longitude);
+  const haversine = Math.sin(latitudeDifference / 2) ** 2
+    + Math.cos(radians(from.latitude))
+    * Math.cos(radians(to.latitude))
+    * Math.sin(longitudeDifference / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+}
+
+function hasPlaceCoordinates(
+  place: GooglePlace,
+): place is GooglePlace & { location: { latitude: number; longitude: number } } {
+  return typeof place.location?.latitude === 'number'
+    && typeof place.location.longitude === 'number';
+}
 
 interface PrayerScheduleProps {
   onBack: () => void;
@@ -20,6 +44,12 @@ export default function PrayerSchedule({ onBack }: PrayerScheduleProps) {
   const [hijriDate, setHijriDate] = useState('');
   const [loading, setLoading] = useState(true);
   const [prayerTimesError, setPrayerTimesError] = useState('');
+  const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
+  const [locationError, setLocationError] = useState('');
+  const [nearbyPlaces, setNearbyPlaces] = useState<GooglePlace[]>([]);
+  const [isLoadingNearbyPlaces, setIsLoadingNearbyPlaces] = useState(false);
+  const [nearbyPlacesError, setNearbyPlacesError] = useState('');
   const nextPrayer = getNextPrayer(prayerTimes, now);
   const japanDateKey = getJapanDateKey(now);
 
@@ -77,6 +107,73 @@ export default function PrayerSchedule({ onBack }: PrayerScheduleProps) {
     fetchPrayerTimes();
     return () => controller.abort();
   }, [city, japanDateKey]);
+
+  useEffect(() => {
+    if (!userLocation) return undefined;
+    const controller = new AbortController();
+    async function fetchNearbyPlaces() {
+      setIsLoadingNearbyPlaces(true);
+      setNearbyPlacesError('');
+      try {
+        const places = await api.fetchNearbyPrayerPlaces(userLocation, controller.signal);
+        const sortedPlaces = places
+          .filter(hasPlaceCoordinates)
+          .sort((first, second) =>
+            getDistanceKm(userLocation, {
+              latitude: first.location.latitude,
+              longitude: first.location.longitude,
+            })
+            - getDistanceKm(userLocation, {
+              latitude: second.location.latitude,
+              longitude: second.location.longitude,
+            }),
+          );
+        setNearbyPlaces(sortedPlaces);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error('Error searching nearby prayer places:', error);
+          setNearbyPlaces([]);
+          setNearbyPlacesError(error instanceof Error ? error.message : 'Unable to search nearby places.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsLoadingNearbyPlaces(false);
+      }
+    }
+
+    fetchNearbyPlaces();
+    return () => controller.abort();
+  }, [userLocation]);
+
+  const requestNearbyLocation = () => {
+    setLocationError('');
+    if (!navigator.geolocation) {
+      setLocationError('GPS is not supported by this browser. Try opening the map using your selected city instead.');
+      return;
+    }
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setUserLocation({ latitude: coords.latitude, longitude: coords.longitude });
+        setIsLocating(false);
+      },
+      (error) => {
+        setIsLocating(false);
+        setLocationError(error.code === error.PERMISSION_DENIED
+          ? 'Location permission was denied. Allow location access in your browser settings, then try again.'
+          : error.code === error.TIMEOUT
+            ? 'GPS took too long to respond. Please try again or open the map by city.'
+            : 'Could not get your location. Check your device location settings and try again.');
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
+    );
+  };
+
+  const nearbyMapUrl = userLocation
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`mosque prayer room near ${userLocation.latitude},${userLocation.longitude}`)}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`mosque prayer room near ${city}, Japan`)}`;
+  const nearbyMapEmbedUrl = userLocation
+    ? `https://maps.google.com/maps?q=${encodeURIComponent(`mosque prayer room near ${userLocation.latitude},${userLocation.longitude}`)}&z=14&output=embed`
+    : `https://maps.google.com/maps?q=${encodeURIComponent(`mosque prayer room near ${city}, Japan`)}&z=13&output=embed`;
 
   const formatCountdown = (totalSec: number) => {
     const h = Math.floor(totalSec / 3600);
@@ -252,60 +349,98 @@ export default function PrayerSchedule({ onBack }: PrayerScheduleProps) {
         </div>
       </section>
 
-      {/* Mosque Finder section */}
+      {/* Nearby mosque and prayer place finder */}
       <section className="prayer-schedule__nearby">
         <div className="prayer-schedule__nearby-heading">
-          <h3 className="prayer-schedule__section-title">Nearby Places</h3>
-          <span className="prayer-schedule__nearby-link">
-            See All Nearby
-          </span>
+          <div>
+            <h3 className="prayer-schedule__section-title">Nearby Mosques &amp; Prayer Spaces</h3>
+            <p className="prayer-schedule__nearby-caption">
+              {userLocation
+                ? 'Searching within 5 km of your current location.'
+                : 'Use GPS to find prayer places closest to you.'}
+            </p>
+          </div>
+          <a
+            href={nearbyMapUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="prayer-schedule__nearby-link"
+          >
+            See on map
+          </a>
         </div>
 
         <div className="prayer-schedule__map">
-          <img
-            src="https://lh3.googleusercontent.com/aida-public/AB6AXuBYDPRdTEMzDbrMSvmvnF5DqpMkqMSjwwwgitwQ9iRL69e08B6SeFrhOvJiwQPzZtxNh9ib_relR9LNEPcZqkgtZzCO6M3t1mSkaOBUq6PZHDF2p3n9iw03ff1zsNxjgjFUNRwEAsAjpnBwWLPSpQf4edc_KXPPHWebSRzSRg1HbmP6st0aPGjC-wC9vRBY3w3tCioJPYUJ7cO9ABwfv-5M7BopcGyJfrStX9nfElLNPZ_1RkO4WhmJiQ"
-            alt="Map Grid Tokyo Shinjuku"
-            className="prayer-schedule__map-image"
+          <iframe
+            title={`Mosques and prayer spaces near ${userLocation
+              ? 'your current location'
+              : `${city}, Japan`}`}
+            src={nearbyMapEmbedUrl}
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            className="prayer-schedule__map-frame"
           />
-
-          {/* Location pins overlays */}
-          <div className="prayer-schedule__map-center">
-            <div className="prayer-schedule__pin-wrap">
-              <div className="prayer-schedule__pin-pulse"></div>
-              <div className="prayer-schedule__mosque-pin">
-                🕌
-              </div>
-            </div>
-          </div>
-
-          {/* Floating Closest Mosque Card Overlay */}
-          <div className="prayer-schedule__mosque-card">
-            <div className="prayer-schedule__mosque-details">
-              <div className="prayer-schedule__mosque-image-frame">
-                <img
-                  src="https://lh3.googleusercontent.com/aida-public/AB6AXu0q0xK0lUIy1Wte1qjNOyU6aZTw2Ch8xEOulvv5knN1f5f1ye9BsF4i4HLuGf8kleJp7BNu8EBdTf_9qyuSHjhofteicZtlbUp8cqrY1OHXOFjoYbwA_UvF9MXVX8ibB48S8tb1vjrCCx-F7dNs0CCWBRSBzgRtnLhFhM1nxLQjFttWeyYinAppfgLq2ON89AmENJrJ8fNsPmSrMCfwVAX5Yn7hASeRXomlpsc0OsljwkYIY63MMcudw"
-                  alt="Tokyo Camii Facade"
-                  className="prayer-schedule__mosque-image"
-                />
-              </div>
-              <div>
-                <h4 className="prayer-schedule__mosque-name">Tokyo Camii</h4>
-                <div className="prayer-schedule__mosque-distance">
-                  <Navigation className="prayer-schedule__navigation-icon" />
-                  0.8km away • 12m walk
-                </div>
-              </div>
-            </div>
-            <a
-              href="https://maps.google.com/?q=Tokyo+Camii"
-              target="_blank"
-              rel="noreferrer"
-              className="prayer-schedule__map-link"
-            >
-              <Navigation className="prayer-schedule__map-link-icon" />
-            </a>
-          </div>
+          <a href={nearbyMapUrl} target="_blank" rel="noreferrer" className="prayer-schedule__map-overlay-link">
+            <Navigation aria-hidden="true" />
+            Open full map
+          </a>
         </div>
+        <div className="prayer-schedule__nearby-controls">
+          <button
+            type="button"
+            onClick={requestNearbyLocation}
+            disabled={isLocating || isLoadingNearbyPlaces}
+            className="prayer-schedule__location-button"
+          >
+            {isLocating
+              ? <LoaderCircle className="prayer-schedule__location-icon prayer-schedule__location-icon--loading" />
+              : <LocateFixed className="prayer-schedule__location-icon" />}
+            {isLocating ? 'Getting GPS location…' : userLocation ? 'Refresh my location' : 'Find places near me'}
+          </button>
+          <span>Your location is used to search and center the map; HalalPath does not save it.</span>
+        </div>
+        {locationError && <p className="prayer-schedule__nearby-error" role="alert">{locationError}</p>}
+        {isLoadingNearbyPlaces && (
+          <p className="prayer-schedule__nearby-status" role="status">
+            <LoaderCircle className="prayer-schedule__location-icon prayer-schedule__location-icon--loading" />
+            Searching for nearby mosques and prayer spaces…
+          </p>
+        )}
+        {nearbyPlacesError && (
+          <p className="prayer-schedule__nearby-error" role="alert">
+            {nearbyPlacesError} Check that Google Places is configured and try again.
+          </p>
+        )}
+        {userLocation && !isLoadingNearbyPlaces && !nearbyPlacesError && nearbyPlaces.length === 0 && (
+          <p className="prayer-schedule__nearby-status" role="status">
+            No nearby mosques or prayer spaces were found in the results. Try searching on Google Maps.
+          </p>
+        )}
+        {nearbyPlaces.length > 0 && userLocation && (
+          <div className="prayer-schedule__nearby-list">
+            {nearbyPlaces.slice(0, 5).map((place) => {
+              if (!hasPlaceCoordinates(place)) return null;
+              const name = place.displayName?.text ?? 'Prayer place';
+              const distance = getDistanceKm(userLocation, place.location);
+              const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(name)}&destination_place_id=${encodeURIComponent(place.id)}`;
+              return (
+                <article className="prayer-schedule__nearby-place" key={place.id}>
+                  <div className="prayer-schedule__nearby-place-icon" aria-hidden="true">🕌</div>
+                  <div className="prayer-schedule__nearby-place-details">
+                    <h4>{name}</h4>
+                    <p>
+                      {distance !== null ? `${distance.toFixed(1)} km away` : 'Nearby'}
+                      {place.formattedAddress ? ` · ${place.formattedAddress}` : ''}
+                    </p>
+                  </div>
+                  <a href={directionsUrl} target="_blank" rel="noreferrer" aria-label={`Directions to ${name}`}>
+                    <Navigation className="prayer-schedule__map-link-icon" />
+                  </a>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Development note box */}
@@ -315,13 +450,13 @@ export default function PrayerSchedule({ onBack }: PrayerScheduleProps) {
           API &amp; Integration Guide
         </div>
         <p className="prayer-schedule__api-copy">
-          The app fetches live, authenticated schedules dynamically using the 
+          Prayer schedules load from the
           <span className="prayer-schedule__api-emphasis"> Aladhan Prayer Times API</span>.
         </p>
         <p className="prayer-schedule__api-detail">
           <strong>Endpoint used:</strong> <code>https://api.aladhan.com/v1/timingsByCity?city={city}&amp;country=Japan&amp;method=2</code>
           <br />
-          You can customize the <code>method</code> query parameter or use geolocation (lat/lng coordinates) to adjust times for other global destinations.
+          Nearby mosque search asks for GPS permission only after you select <strong>Find places near me</strong>. Google Places searches within 5 km; turn on Places API (New) and browser location access to use it.
         </p>
       </div>
     </div>

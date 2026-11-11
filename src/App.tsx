@@ -1035,6 +1035,7 @@ export default function App() {
           <Dashboard
             userName={authUser.username}
             tripDestination={tripDestination}
+            itinerary={itinerary}
             tripStartDate={tripStartDate}
             tripEndDate={tripEndDate}
             tripDayCount={itineraryDayCount}
