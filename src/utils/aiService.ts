@@ -1,6 +1,7 @@
 import { Activity } from '../types';
 import { api, GooglePlace } from './apiService';
 import { createLocalFallbackReply, createLocalItineraryFallback } from './itineraryFallback';
+import { getApiUrl } from './apiConfig';
 
 interface AiChatResponse {
   reply: string;
@@ -72,7 +73,7 @@ export async function requestAiSuggestions(request: AiChatRequest): Promise<AiCh
   });
 
   try {
-    const response = await fetch('/api/ai/chat', {
+    const response = await fetch(getApiUrl('/api/ai/chat'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -191,7 +192,7 @@ export async function requestPlacePriceEstimate(request: {
 }
 
 export async function requestAiItineraryImport(contents: string): Promise<AiItineraryImport> {
-  const response = await fetch('/api/ai/itinerary-import', {
+  const response = await fetch(getApiUrl('/api/ai/itinerary-import'), {
     method: 'POST',
     headers: {
       'Content-Type': 'text/plain',

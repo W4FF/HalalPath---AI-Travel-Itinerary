@@ -1,4 +1,5 @@
 import { AuthUser } from '../types/auth';
+import { getApiUrl } from './apiConfig';
 
 interface AuthResponse {
   user?: AuthUser | null;
@@ -11,7 +12,7 @@ async function requestAuth(
   body?: Record<string, string | boolean | null>,
   method?: 'POST' | 'PUT',
 ): Promise<AuthResponse> {
-  const response = await fetch(`/api/auth/${path}`, {
+  const response = await fetch(getApiUrl(`/api/auth/${path}`), {
     method: body ? method ?? 'POST' : 'GET',
     headers: body
       ? { 'Content-Type': 'application/json', Accept: 'application/json' }

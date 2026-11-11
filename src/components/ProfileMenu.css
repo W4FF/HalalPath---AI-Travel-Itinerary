@@ -130,6 +130,34 @@
   @apply mt-0 text-slate-500 hover:text-red-700;
 }
 
+.profile-menu__server-box {
+  @apply mx-3 my-2 rounded-xl bg-slate-50 p-3 border border-slate-200;
+}
+
+.profile-menu__server-label {
+  @apply block mb-1.5 text-[11px] font-semibold text-slate-700;
+}
+
+.profile-menu__server-controls {
+  @apply flex gap-2;
+}
+
+.profile-menu__server-input {
+  @apply w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600;
+}
+
+.profile-menu__server-save {
+  @apply shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700 active:bg-emerald-800;
+}
+
+.profile-menu__server-msg {
+  @apply mt-1 text-[10px] font-bold text-emerald-700;
+}
+
+.profile-menu__server-help {
+  @apply mt-1.5 text-[10px] leading-relaxed text-slate-500;
+}
+
 .profile-menu__error {
   @apply px-3 py-1 text-[11px] font-medium leading-relaxed text-red-700;
 }

@@ -1,4 +1,5 @@
 import { TransitRouteOption } from '../types';
+import { getApiUrl } from './apiConfig';
 
 export interface GooglePlace {
   id: string;
@@ -84,7 +85,7 @@ class ApiService {
     },
     signal?: AbortSignal,
   ): Promise<GooglePlace[]> {
-    const response = await fetch(`${this.baseUrl}/search`, {
+    const response = await fetch(getApiUrl(`${this.baseUrl}/search`), {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -122,7 +123,7 @@ class ApiService {
     location: { latitude: number; longitude: number },
     signal?: AbortSignal,
   ): Promise<GooglePlace[]> {
-    const response = await fetch(`${this.baseUrl}/nearby-prayer`, {
+    const response = await fetch(getApiUrl(`${this.baseUrl}/nearby-prayer`), {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -159,7 +160,7 @@ class ApiService {
     signal?: AbortSignal,
   ): Promise<GooglePlace> {
     const response = await fetch(
-      `${this.baseUrl}/${encodeURIComponent(placeId)}`,
+      getApiUrl(`${this.baseUrl}/${encodeURIComponent(placeId)}`),
       {
         headers: { Accept: 'application/json' },
         signal,
@@ -191,7 +192,7 @@ class ApiService {
   }
 
   public getPlacePhotoUrl(photoName: string): string {
-    return `/api/google/photos?name=${encodeURIComponent(photoName)}`;
+    return getApiUrl(`/api/google/photos?name=${encodeURIComponent(photoName)}`);
   }
 
   public async fetchTransitRoutes(
@@ -205,7 +206,7 @@ class ApiService {
     },
     signal?: AbortSignal,
   ): Promise<TransitRouteOption[]> {
-    const response = await fetch('/api/transit/routes', {
+    const response = await fetch(getApiUrl('/api/transit/routes'), {
       method: 'POST',
       headers: {
         Accept: 'application/json',

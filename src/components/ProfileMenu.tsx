@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Clock3, LogOut, MapPin, Trash2, UserRound, X } from 'lucide-react';
+import { Camera, Clock3, Globe, LogOut, MapPin, Trash2, UserRound, X } from 'lucide-react';
 import { AuthUser } from '../types/auth';
 import { SavedTrip } from '../types';
 import { updateAvatar } from '../utils/authService';
@@ -57,8 +57,23 @@ export default function ProfileMenu({
   const [isOpen, setIsOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState('');
+  const [serverUrl, setServerUrl] = useState(() => localStorage.getItem('API_BASE_URL') || '');
+  const [showServerInput, setShowServerInput] = useState(false);
+  const [serverSavedMsg, setServerSavedMsg] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
+
+  const handleSaveServerUrl = () => {
+    const trimmed = serverUrl.trim();
+    if (trimmed) {
+      localStorage.setItem('API_BASE_URL', trimmed);
+      setServerSavedMsg('Server URL saved!');
+    } else {
+      localStorage.removeItem('API_BASE_URL');
+      setServerSavedMsg('Reset to default');
+    }
+    setTimeout(() => setServerSavedMsg(''), 3000);
+  };
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -212,6 +227,41 @@ export default function ProfileMenu({
                 <Trash2 aria-hidden="true" />
                 Remove photo
               </button>
+            )}
+            <button
+              type="button"
+              className="profile-menu__action"
+              onClick={() => setShowServerInput((v) => !v)}
+            >
+              <Globe aria-hidden="true" />
+              Server Connection Settings
+            </button>
+            {showServerInput && (
+              <div className="profile-menu__server-box">
+                <label className="profile-menu__server-label">
+                  Backend Server URL (for 4G / remote Wi-Fi)
+                </label>
+                <div className="profile-menu__server-controls">
+                  <input
+                    type="url"
+                    value={serverUrl}
+                    placeholder="https://your-server.onrender.com"
+                    onChange={(e) => setServerUrl(e.target.value)}
+                    className="profile-menu__server-input"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveServerUrl}
+                    className="profile-menu__server-save"
+                  >
+                    Save
+                  </button>
+                </div>
+                {serverSavedMsg && <p className="profile-menu__server-msg">{serverSavedMsg}</p>}
+                <p className="profile-menu__server-help">
+                  Enter your Render, Railway, or ngrok URL to access AI Chat, Auth, and Google Places from anywhere.
+                </p>
+              </div>
             )}
             {error && <p className="profile-menu__error" role="alert">{error}</p>}
             <button type="button" className="profile-menu__sign-out" onClick={onSignOut}>
