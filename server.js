@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   convertGoogleRoutesTransitRoutes,
   createGoogleRoutesTransitRequest,
+  describeGoogleRoutesResponse,
   formatGoogleRoutesError,
 } from './transitRoutes.js';
 import { createServer as createViteServer } from 'vite';
@@ -85,6 +86,15 @@ app.post('/api/ai/chat', async (request, response) => {
     availableUntil: typeof context.availableUntil === 'string' ? context.availableUntil : undefined,
     location: typeof context.location === 'string' ? context.location.slice(0, 120) : undefined,
     planningMode: context.planningMode === 'itinerary' ? 'itinerary' : undefined,
+    tripDays: Number.isInteger(context.tripDays) && context.tripDays >= 1 && context.tripDays <= 30
+      ? context.tripDays
+      : 1,
+    interests: Array.isArray(context.interests)
+      ? context.interests
+        .filter((interest) => typeof interest === 'string')
+        .slice(0, 16)
+        .map((interest) => interest.slice(0, 60))
+      : [],
   };
   const conversation = history
     .map(({ sender, text }) => `${sender === 'user' ? 'Traveler' : 'Consultant'}: ${text}`)
@@ -97,7 +107,7 @@ app.post('/api/ai/chat', async (request, response) => {
       contents: [
         'You are HalalPath, a careful Muslim-friendly travel consultant. Answer the traveler naturally and helpfully.',
         plannerContext.planningMode === 'itinerary'
-          ? 'The traveler explicitly asked for an itinerary draft. Always return 3 to 5 concrete activities in suggestions; do not return an empty suggestions list. If exact prices are uncertain, use costAmount 0 and costLabel "Check venue".'
+          ? `The traveler explicitly asked for an itinerary draft. Return 4 to 5 concrete activities for each of the ${plannerContext.tripDays} trip days, with non-overlapping time slots inside the available hours. Keep each day's suggestions in one compact walkable area whenever possible. Spread days across selected destinations for multi-city trips. Prioritize the traveler’s selected interests. Never return an empty suggestions list. If exact prices are uncertain, use costAmount 0 and costLabel "Check venue".`
           : 'When useful, suggest up to five itinerary activities based on the traveler’s request and planner context.',
         'Use only the requested categories; do not add sightseeing, food, or prayer stops unless relevant to the request.',
         'Do not claim a restaurant is halal-certified or a venue is open now unless the traveler supplied that fact. Clearly advise travelers to confirm halal status, prayer times, opening hours, travel time, and prices.',
@@ -177,7 +187,8 @@ app.post('/api/ai/chat', async (request, response) => {
     if (
       typeof generated.reply !== 'string' ||
       !Array.isArray(generated.suggestions) ||
-      generated.suggestions.length > 5
+      (plannerContext.planningMode === 'itinerary' && generated.suggestions.length < plannerContext.tripDays * 4) ||
+      generated.suggestions.length > (plannerContext.planningMode === 'itinerary' ? plannerContext.tripDays * 5 : 5)
     ) {
       throw new Error('Gemini returned an unexpected response shape.');
     }
@@ -565,7 +576,13 @@ app.post('/api/transit/routes', async (request, response) => {
       body: JSON.stringify(googleRequest.body),
       signal: AbortSignal.timeout(20_000),
     });
-    const result = await upstream.json().catch(() => null);
+    const responseBody = await upstream.text();
+    let result = null;
+    try {
+      result = JSON.parse(responseBody);
+    } catch {
+      // Keep the response body for a redacted diagnostic below.
+    }
     if (!upstream.ok) {
       const status = result?.error?.status;
       const detail = formatGoogleRoutesError(result?.error, apiKey);
@@ -584,10 +601,11 @@ app.post('/api/transit/routes', async (request, response) => {
       return;
     }
 
-    if (result?.error || !Array.isArray(result?.routes)) {
-      console.error('Google Routes API returned an invalid transit response.');
+    if (result?.error || !result || typeof result !== 'object' || Array.isArray(result)) {
+      const detail = describeGoogleRoutesResponse(result, responseBody, apiKey);
+      console.error(detail);
       response.status(502).json({
-        error: 'Google Routes API returned an unexpected response. Check that Routes API is enabled and try again.',
+        error: `${detail} Check that the server is using the latest code and that GOOGLE_MAPS_API_KEY belongs to the project where Routes API is enabled.`,
       });
       return;
     }
@@ -663,15 +681,24 @@ app.post('/api/google/places/search', async (request, response) => {
   const apiKey = googlePlacesApiKey(response);
   if (!apiKey) return;
 
-  const { query, near } = request.body ?? {};
+  const { query, near, location, includedType } = request.body ?? {};
+  const hasNearbySearch = location !== undefined || includedType !== undefined;
+  const validLocation = location
+    && Number.isFinite(location.latitude)
+    && location.latitude >= -90
+    && location.latitude <= 90
+    && Number.isFinite(location.longitude)
+    && location.longitude >= -180
+    && location.longitude <= 180;
   if (
     typeof query !== 'string' ||
     query.length > 200 ||
     typeof near !== 'string' ||
     !near.trim() ||
-    near.length > 160
+    near.length > 160 ||
+    (hasNearbySearch && (!validLocation || !['mosque', 'restaurant'].includes(includedType)))
   ) {
-    response.status(400).json({ error: 'Enter a search term of at most 200 characters and a location of at most 160 characters.' });
+    response.status(400).json({ error: 'Enter a valid search term and location, and use supported nearby place filters.' });
     return;
   }
 
@@ -680,6 +707,23 @@ app.post('/api/google/places/search', async (request, response) => {
     : `popular tourist attractions in ${near.trim()}`;
 
   try {
+    const searchRequest = {
+      textQuery: searchText,
+      pageSize: 10,
+      languageCode: 'en',
+      regionCode: 'JP',
+      ...(hasNearbySearch ? {
+        locationBias: {
+          circle: {
+            center: location,
+            radius: 5000,
+          },
+        },
+        includedType,
+        strictTypeFiltering: true,
+        rankPreference: 'DISTANCE',
+      } : {}),
+    };
     const upstream = await fetch('https://places.googleapis.com/v1/places:searchText', {
       method: 'POST',
       headers: {
@@ -687,12 +731,7 @@ app.post('/api/google/places/search', async (request, response) => {
         'X-Goog-Api-Key': apiKey,
         'X-Goog-FieldMask': googlePlacesSearchFields,
       },
-      body: JSON.stringify({
-        textQuery: searchText,
-        pageSize: 10,
-        languageCode: 'en',
-        regionCode: 'JP',
-      }),
+      body: JSON.stringify(searchRequest),
       signal: AbortSignal.timeout(15_000),
     });
     if (!upstream.ok) {

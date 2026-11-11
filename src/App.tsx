@@ -68,6 +68,7 @@ function isActivity(value: unknown): value is Activity {
     && typeof activity.costAmount === 'number'
     && Number.isFinite(activity.costAmount)
     && activity.costAmount >= 0
+    && (activity.fixedTime === undefined || typeof activity.fixedTime === 'boolean')
     && (activity.locationName === undefined || typeof activity.locationName === 'string')
     && (activity.latitude === undefined || (typeof activity.latitude === 'number' && Number.isFinite(activity.latitude) && activity.latitude >= -90 && activity.latitude <= 90))
     && (activity.longitude === undefined || (typeof activity.longitude === 'number' && Number.isFinite(activity.longitude) && activity.longitude >= -180 && activity.longitude <= 180))
@@ -245,6 +246,7 @@ export default function App() {
     return {};
   });
   const [savedTrips, setSavedTrips] = useState<SavedTrip[]>([]);
+  const [tripToReplace, setTripToReplace] = useState<SavedTrip | null>(null);
   const [budgetStorageError, setBudgetStorageError] = useState('');
 
   useEffect(() => {
@@ -314,11 +316,12 @@ export default function App() {
     setBudgetPlan(readUserData('budget-plan', isBudgetPlan, DEFAULT_BUDGET_PLAN));
     setExpenses(readUserData('budget-expenses', (value): value is Expense[] => Array.isArray(value) && value.every(isExpense), []));
     const savedTransitOrigins = readUserData('transit-origins', isTransitOrigins, null);
+    let loadedTransitOrigins: Record<number, TransitOrigin> = savedTransitOrigins ?? {};
     if (savedTransitOrigins !== null) {
       setTransitOrigins(savedTransitOrigins);
     } else {
       const legacyDayPassPlans = readUserData('day-pass-plans', isLegacyDayPassPlans, {});
-      setTransitOrigins(Object.fromEntries(
+      loadedTransitOrigins = Object.fromEntries(
         Object.entries(legacyDayPassPlans).flatMap(([day, plan]) =>
           plan.startLocation || plan.startLatitude !== undefined || plan.startLongitude !== undefined
             ? [[day, {
@@ -328,7 +331,8 @@ export default function App() {
               }]]
             : [],
         ),
-      ));
+      );
+      setTransitOrigins(loadedTransitOrigins);
     }
     const savedTripStartDate = readUserData('trip-start-date', isDateString, getTodayDateString());
     const savedTripEndDate = readUserData(
@@ -341,16 +345,33 @@ export default function App() {
       : addDaysToDate(savedTripStartDate, 2);
     setTripStartDate(savedTripStartDate);
     setTripEndDate(validTripEndDate);
-    setTripDestination(readUserData(
+    const savedTripDestination = readUserData(
       'trip-destination',
       (value): value is string => typeof value === 'string' && value.trim().length > 0,
       '',
-    ));
-    setSavedTrips(readUserData(
+    );
+    setTripDestination(savedTripDestination);
+    const loadedSavedTrips = readUserData(
       'saved-trips',
       (value): value is SavedTrip[] => Array.isArray(value) && value.every(isSavedTrip),
       [],
-    ));
+    );
+    setSavedTrips(loadedSavedTrips);
+    setTripToReplace(!savedTripSetupComplete && savedItinerary.length > 0
+      ? {
+          id: `${Date.now()}`,
+          destination: savedTripDestination || 'Japan',
+          startDate: savedTripStartDate,
+          endDate: validTripEndDate,
+          dayCount: Math.max(
+            getTripDayCount(savedTripStartDate, validTripEndDate),
+            savedItinerary.reduce((maximum, activity) => Math.max(maximum, activity.dayNumber ?? 1), 1),
+          ),
+          activities: savedItinerary,
+          transitOrigins: loadedTransitOrigins,
+          savedAt: new Date().toISOString(),
+        }
+      : null);
     setItineraryDayCount(Math.max(
       getTripDayCount(savedTripStartDate, validTripEndDate),
       savedItinerary.reduce((maximum, activity) => Math.max(maximum, activity.dayNumber ?? 1), 1),
@@ -438,6 +459,7 @@ export default function App() {
       setTripDestination('');
       setTripSetupComplete(false);
       setSavedTrips([]);
+      setTripToReplace(null);
       setItineraryDayCount(3);
       setBudgetPlan(DEFAULT_BUDGET_PLAN);
       setExpenses([]);
@@ -446,30 +468,6 @@ export default function App() {
       logError('Failed to sign out', error, 'App.handleSignOut');
       triggerNotification(error instanceof Error ? error.message : 'Could not sign out. Please try again.');
     }
-  };
-
-  const handleSaveTripDetails = (
-    destination: string,
-    startDate: string,
-    endDate: string,
-  ): string | null => {
-    if (!authUser) return 'Please sign in again to save your trip.';
-
-    try {
-      window.localStorage.setItem(`halalpath:${authUser.id}:trip-destination`, JSON.stringify(destination));
-      window.localStorage.setItem(`halalpath:${authUser.id}:trip-start-date`, JSON.stringify(startDate));
-      window.localStorage.setItem(`halalpath:${authUser.id}:trip-end-date`, JSON.stringify(endDate));
-    } catch (error) {
-      logError('Failed to save trip details', error, 'App.handleSaveTripDetails');
-      return 'Your trip details could not be saved on this device. Please try again.';
-    }
-
-    setTripStartDate(startDate);
-    setTripEndDate(endDate);
-    setTripDestination(destination);
-    setItineraryDayCount(getTripDayCount(startDate, endDate));
-    setSelectedItineraryDay(1);
-    return null;
   };
 
   // Open the manual itinerary form with the Explore place prefilled.
@@ -500,23 +498,57 @@ export default function App() {
     );
   };
 
-  const handleFinishTripSetup = (activities: Activity[] = []): string | null => {
+  const handleFinishTripSetup = (
+    activities: Activity[],
+    savePreviousTrip: boolean,
+    trip: { destination: string; startDate: string; endDate: string },
+  ): string | null => {
     if (!authUser) return 'Please sign in again to save your trip.';
+    if (
+      !trip.destination.trim() ||
+      !isDateString(trip.startDate) ||
+      !isDateString(trip.endDate) ||
+      trip.endDate < trip.startDate
+    ) {
+      return 'Check the destination and dates for your new trip, then try again.';
+    }
 
     try {
+      let updatedTrips: SavedTrip[] | null = null;
+      if (savePreviousTrip && tripToReplace) {
+        updatedTrips = [
+          tripToReplace,
+          ...savedTrips.filter((trip) => trip.id !== tripToReplace.id),
+        ];
+        window.localStorage.setItem(`halalpath:${authUser.id}:saved-trips`, JSON.stringify(updatedTrips));
+      }
+      window.localStorage.setItem(`halalpath:${authUser.id}:trip-destination`, JSON.stringify(trip.destination));
+      window.localStorage.setItem(`halalpath:${authUser.id}:trip-start-date`, JSON.stringify(trip.startDate));
+      window.localStorage.setItem(`halalpath:${authUser.id}:trip-end-date`, JSON.stringify(trip.endDate));
       window.localStorage.setItem(`halalpath:${authUser.id}:trip-setup-complete`, JSON.stringify(true));
+      if (updatedTrips) setSavedTrips(updatedTrips);
     } catch (error) {
       logError('Failed to finish trip setup', error, 'App.handleFinishTripSetup');
-      return 'Your trip setup could not be saved on this device. Please try again.';
+      return 'Could not finish creating the new trip. Your current itinerary is still open. Check device storage and try again.';
     }
 
     setTripSetupComplete(true);
     setActiveTab('itinerary');
     setSelectedItineraryDay(1);
-    if (activities.length > 0) {
-      handleAddGeneratedActivities(activities);
-      setSelectedItineraryDay(1);
-    }
+    setTripDestination(trip.destination);
+    setTripStartDate(trip.startDate);
+    setTripEndDate(trip.endDate);
+    setItineraryDayCount(Math.max(
+      getTripDayCount(trip.startDate, trip.endDate),
+      activities.reduce((maximum, activity) => Math.max(maximum, activity.dayNumber ?? 1), 1),
+    ));
+    setItinerary(activities.map((activity) => ({ ...activity, dayNumber: activity.dayNumber ?? 1 })));
+    setItineraryDayCount(Math.max(
+      getTripDayCount(tripStartDate, tripEndDate),
+      activities.reduce((maximum, activity) => Math.max(maximum, activity.dayNumber ?? 1), 1),
+    ));
+    setTransitOrigins({});
+    setTripToReplace(null);
     return null;
   };
 
@@ -619,6 +651,18 @@ export default function App() {
       return;
     }
 
+    setTripToReplace(tripSetupComplete && itinerary.length > 0
+      ? {
+          id: `${Date.now()}`,
+          destination: tripDestination,
+          startDate: tripStartDate,
+          endDate: tripEndDate,
+          dayCount: itineraryDayCount,
+          activities: itinerary,
+          transitOrigins,
+          savedAt: new Date().toISOString(),
+        }
+      : null);
     setShowSidebar(false);
     setSubScreen(null);
     setShowAiConsultant(false);
@@ -639,6 +683,22 @@ export default function App() {
       },
       'Failed to update itinerary activity',
       'App.handleUpdateActivity'
+    );
+  };
+
+  const handleApplyDayWalkingPlan = (day: number, optimizedActivities: Activity[]) => {
+    safeSync(
+      () => {
+        const updatesById = new Map(optimizedActivities.map((activity) => [activity.id, activity]));
+        setItinerary((current) => sortActivitiesByTime(current.map((activity) =>
+          (activity.dayNumber ?? 1) === day
+            ? updatesById.get(activity.id) ?? activity
+            : activity,
+        )));
+        return null;
+      },
+      'Failed to apply the walking route order',
+      'App.handleApplyDayWalkingPlan',
     );
   };
 
@@ -783,7 +843,7 @@ export default function App() {
         initialDestination={tripDestination}
         initialStartDate={tripStartDate}
         initialEndDate={tripEndDate}
-        onSaveTrip={handleSaveTripDetails}
+        hasExistingItinerary={tripToReplace !== null}
         onFinish={handleFinishTripSetup}
       />
     );
@@ -1014,6 +1074,7 @@ export default function App() {
             }}
             onDeleteDay={handleDeleteItineraryDay}
             onAddActivity={(activity) => handleAddGeneratedActivities([activity])}
+            onApplyDayWalkingPlan={handleApplyDayWalkingPlan}
             onDeleteActivity={handleDeleteActivity}
             onUpdateActivity={handleUpdateActivity}
             transitOrigins={transitOrigins}

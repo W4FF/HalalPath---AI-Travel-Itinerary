@@ -53,13 +53,40 @@ class ApiService {
     near = 'Japan',
     signal?: AbortSignal,
   ): Promise<GooglePlace[]> {
+    return this.searchPlaces({ query: query.trim(), near: near.trim() }, signal);
+  }
+
+  public async fetchNearbyPlaces(
+    query: string,
+    near: string,
+    location: { latitude: number; longitude: number },
+    includedType: 'mosque' | 'restaurant',
+    signal?: AbortSignal,
+  ): Promise<GooglePlace[]> {
+    return this.searchPlaces({
+      query: query.trim(),
+      near: near.trim(),
+      location,
+      includedType,
+    }, signal);
+  }
+
+  private async searchPlaces(
+    requestBody: {
+      query: string;
+      near: string;
+      location?: { latitude: number; longitude: number };
+      includedType?: 'mosque' | 'restaurant';
+    },
+    signal?: AbortSignal,
+  ): Promise<GooglePlace[]> {
     const response = await fetch(`${this.baseUrl}/search`, {
       method: 'POST',
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ query: query.trim(), near: near.trim() }),
+      body: JSON.stringify(requestBody),
       signal,
     });
 

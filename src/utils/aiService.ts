@@ -18,6 +18,7 @@ interface AiChatRequest {
     location?: string;
     planningMode?: 'itinerary';
     tripDays?: number;
+    interests?: string[];
   };
 }
 
@@ -65,6 +66,7 @@ export async function requestAiSuggestions(request: AiChatRequest): Promise<AiCh
     suggestions: createLocalItineraryFallback(request.message, {
       ...request.context,
       tripDays: request.context?.tripDays,
+      interests: request.context?.interests,
     }),
     isFallback: true,
   });

@@ -44,6 +44,7 @@ export interface Activity {
   title: string;
   description: string;
   category: 'Sightseeing' | 'Halal Food' | 'Dining' | 'Prayer' | 'Transit';
+  fixedTime?: boolean;
   costLabel: string;
   costAmount: number;
   locationName?: string;
@@ -59,6 +60,12 @@ export interface Activity {
     from: string;
     to: string;
     durationMinutes: number;
+    departureTime?: string;
+    arrivalTime?: string;
+    fromLatitude?: number;
+    fromLongitude?: number;
+    toLatitude?: number;
+    toLongitude?: number;
   }>;
   transportRouteOptions?: TransitRouteOption[];
   transportEstimateSource?: 'demo' | 'manual' | 'otp' | 'google-routes' | 'google-directions';
@@ -86,6 +93,12 @@ export interface TransitRouteOption {
     from: string;
     to: string;
     durationMinutes: number;
+    departureTime?: string;
+    arrivalTime?: string;
+    fromLatitude?: number;
+    fromLongitude?: number;
+    toLatitude?: number;
+    toLongitude?: number;
   }>;
 }
 

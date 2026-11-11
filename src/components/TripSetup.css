@@ -97,6 +97,10 @@
   @apply border-emerald-700 bg-emerald-50 text-emerald-800;
 }
 
+.trip-setup__replace-backdrop {
+  @apply fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4;
+}
+
 .trip-setup__map-wrap {
   @apply relative h-48 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:h-56;
 }
@@ -274,6 +278,10 @@
   @apply mt-1 text-lg font-extrabold tracking-tight text-slate-800;
 }
 
+.trip-setup__generating-note {
+  @apply mt-1 text-[10px] font-medium text-slate-500;
+}
+
 .trip-setup__suggestions-heading > span {
   @apply shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800;
 }
@@ -312,6 +320,38 @@
 
 .trip-setup__submit svg {
   @apply h-4 w-4;
+}
+
+.trip-setup__replace-dialog {
+  @apply w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl sm:p-8;
+}
+
+.trip-setup__replace-dialog h2 {
+  @apply mt-1 text-xl font-black tracking-tight text-slate-900;
+}
+
+.trip-setup__replace-dialog > p:not(.trip-setup__eyebrow):not(.trip-setup__error) {
+  @apply mt-2 text-sm leading-relaxed text-slate-600;
+}
+
+.trip-setup__replace-actions {
+  @apply mt-5 flex flex-col gap-2;
+}
+
+.trip-setup__replace-actions button {
+  @apply min-h-11 rounded-xl px-4 text-xs font-bold transition disabled:cursor-wait disabled:opacity-60;
+}
+
+.trip-setup__replace-save {
+  @apply bg-[#006948] text-white hover:bg-[#00563d];
+}
+
+.trip-setup__replace-discard {
+  @apply border border-slate-200 bg-white text-slate-700 hover:bg-slate-50;
+}
+
+.trip-setup__replace-cancel {
+  @apply text-slate-500 hover:bg-slate-100;
 }
 
 @media (max-width: 420px) {

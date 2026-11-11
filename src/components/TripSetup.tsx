@@ -4,15 +4,21 @@ import { Activity } from '../types';
 import { requestAiSuggestions } from '../utils/aiService';
 import { addDaysToDate, formatTripDate, getTodayDateString } from '../utils/itineraryDate';
 import { logError } from '../utils/errorHandler';
+import { createLocalItineraryFallback } from '../utils/itineraryFallback';
 import { splitTripDestinations } from '../utils/tripDestinations';
+import { api } from '../utils/apiService';
 import './TripSetup.css';
 
 interface TripSetupProps {
   initialDestination: string;
   initialStartDate: string;
   initialEndDate: string;
-  onSaveTrip: (destination: string, startDate: string, endDate: string) => string | null;
-  onFinish: (activities?: Activity[]) => string | null;
+  hasExistingItinerary: boolean;
+  onFinish: (
+    activities: Activity[],
+    savePreviousTrip: boolean,
+    trip: { destination: string; startDate: string; endDate: string },
+  ) => string | null;
 }
 
 const JAPAN_DESTINATIONS = [
@@ -49,7 +55,7 @@ export default function TripSetup({
   initialDestination,
   initialStartDate,
   initialEndDate,
-  onSaveTrip,
+  hasExistingItinerary,
   onFinish,
 }: TripSetupProps) {
   const [screen, setScreen] = useState<'destination' | 'choice' | 'ai'>('destination');
@@ -57,7 +63,6 @@ export default function TripSetup({
   const [destinationInput, setDestinationInput] = useState('');
   const [startDate, setStartDate] = useState(initialStartDate || getTodayDateString());
   const [endDate, setEndDate] = useState(initialEndDate || addDaysToDate(getTodayDateString(), 2));
-  const [mapSearchDestination, setMapSearchDestination] = useState(initialDestination);
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
   const [customInterests, setCustomInterests] = useState<string[]>([]);
   const [customInterestInput, setCustomInterestInput] = useState('');
@@ -65,17 +70,28 @@ export default function TripSetup({
   const [availableFrom, setAvailableFrom] = useState('09:00');
   const [availableUntil, setAvailableUntil] = useState('18:00');
   const [suggestions, setSuggestions] = useState<Activity[]>([]);
+  const [locationLookupStatus, setLocationLookupStatus] = useState('');
   const [isUsingFallbackPlan, setIsUsingFallbackPlan] = useState(false);
+  const [pendingActivities, setPendingActivities] = useState<Activity[]>([]);
+  const [showReplaceConfirmation, setShowReplaceConfirmation] = useState(false);
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
   useEffect(() => {
-    const timeout = window.setTimeout(() => setMapSearchDestination(selectedDestinations.join(' to ')), 350);
-    return () => window.clearTimeout(timeout);
-  }, [selectedDestinations]);
+    if (!showReplaceConfirmation) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || isSaving) return;
+      if (showReplaceConfirmation) {
+        setShowReplaceConfirmation(false);
+        setError('');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isSaving, showReplaceConfirmation]);
 
-  const mapDestination = mapSearchDestination || 'Japan';
+  const mapDestination = selectedDestinations.join(' to ') || 'Japan';
   const mapUrl = `https://maps.google.com/maps?q=${encodeURIComponent(`${mapDestination}, Japan`)}&z=6&output=embed`;
   const mapsSearchUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${mapDestination}, Japan`)}`;
   const tripDayCount = getTripDayCount(startDate, endDate);
@@ -96,15 +112,6 @@ export default function TripSetup({
     }
 
     setError('');
-    setIsSaving(true);
-    const saveError = onSaveTrip(destinations.join(' · '), startDate, endDate);
-    if (saveError) {
-      setError(saveError);
-      setIsSaving(false);
-      return;
-    }
-
-    setIsSaving(false);
     setScreen('choice');
   };
 
@@ -113,6 +120,7 @@ export default function TripSetup({
       ? current.filter((item) => item !== place)
       : [...current, place]);
     setSuggestions([]);
+    setLocationLookupStatus('');
   };
 
   const addCustomDestination = () => {
@@ -121,20 +129,42 @@ export default function TripSetup({
     setSelectedDestinations((current) => [...current, place]);
     setDestinationInput('');
     setSuggestions([]);
+    setLocationLookupStatus('');
   };
 
-  const finishPlan = (activities?: Activity[]) => {
+  const finishPlan = (activities: Activity[], savePreviousTrip: boolean): boolean => {
     setError('');
     setIsSaving(true);
-    const finishError = onFinish(activities);
+    const finishError = onFinish(activities, savePreviousTrip, {
+      destination: selectedDestinations.map((item) => item.trim()).filter(Boolean).join(' · '),
+      startDate,
+      endDate,
+    });
     if (finishError) {
       setError(finishError);
       setIsSaving(false);
+      return false;
     }
+    return true;
+  };
+
+  const requestPlanFinish = (activities: Activity[]) => {
+    if (hasExistingItinerary) {
+      setPendingActivities(activities);
+      setShowReplaceConfirmation(true);
+      return;
+    }
+
+    finishPlan(activities, false);
+  };
+
+  const confirmPlanReplacement = (savePreviousTrip: boolean) => {
+    if (finishPlan(pendingActivities, savePreviousTrip)) setShowReplaceConfirmation(false);
   };
 
   const toggleInterest = (interest: string) => {
     setSuggestions([]);
+    setLocationLookupStatus('');
     setSelectedInterests((current) => current.includes(interest)
       ? current.filter((item) => item !== interest)
       : [...current, interest]);
@@ -146,6 +176,7 @@ export default function TripSetup({
     setCustomInterests((current) => [...current, interest]);
     setCustomInterestInput('');
     setSuggestions([]);
+    setLocationLookupStatus('');
   };
 
   const generatePlan = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -166,13 +197,39 @@ export default function TripSetup({
       `Make me a first-draft ${tripDayCount}-day itinerary for ${selectedDestinations.join(', ')}, Japan, from ${formatTripDate(startDate)} to ${formatTripDate(endDate)}.`,
       `My interests: ${focus}.`,
       `Keep the total suggested activities within about ¥${Number(dailyBudget).toLocaleString()} per day, when possible.`,
-      'Give me 3 to 5 concrete suggestions with time slots. Spread them across the trip days, suggest well-known places, and do not claim a restaurant is halal-certified.',
+      'Give me 4 to 5 concrete suggestions for each trip day, with non-overlapping time slots within my available hours. Keep each day’s suggestions in one compact walkable area whenever possible. Include each selected destination when multiple cities are selected. Prioritize my chosen interests, suggest well-known places, and do not claim a restaurant is halal-certified.',
     ].join(' ');
 
     setError('');
     setIsGenerating(true);
-    setSuggestions([]);
-    setIsUsingFallbackPlan(false);
+    setSuggestions(createLocalItineraryFallback(message, {
+      location: `${selectedDestinations.join(', ')}, Japan`,
+      availableFrom,
+      availableUntil,
+      tripDays: tripDayCount,
+      interests,
+    }));
+    setIsUsingFallbackPlan(true);
+    setLocationLookupStatus('');
+    if (
+      selectedDestinations.length === 1
+      && [
+        'tokyo',
+        'osaka',
+        'kyoto',
+        'hiroshima',
+        'hokkaido',
+        'nara',
+        'okinawa',
+        'fukuoka',
+      ].includes(
+        selectedDestinations[0].trim().toLowerCase(),
+      )
+    ) {
+      setIsGenerating(false);
+      return;
+    }
+
     try {
       const result = await requestAiSuggestions({
         message,
@@ -184,6 +241,7 @@ export default function TripSetup({
           location: `${selectedDestinations.join(', ')}, Japan`,
           planningMode: 'itinerary',
           tripDays: tripDayCount,
+          interests,
         },
       });
 
@@ -193,13 +251,69 @@ export default function TripSetup({
       }
 
       setIsUsingFallbackPlan(result.isFallback === true);
-      setSuggestions(result.suggestions.map((activity, index) => ({
+      const scheduledSuggestions = result.suggestions.map((activity, index) => ({
         ...activity,
         dayNumber: activity.dayNumber ?? Math.min(
           Math.floor(index * tripDayCount / result.suggestions.length) + 1,
           tripDayCount,
         ),
-      })));
+      }));
+      setLocationLookupStatus('Finding map locations for suggested stops…');
+      let nextSuggestionIndex = 0;
+      const locatedSuggestions = [...scheduledSuggestions];
+      const locateNextSuggestion = async () => {
+        while (nextSuggestionIndex < scheduledSuggestions.length) {
+          const suggestionIndex = nextSuggestionIndex;
+          nextSuggestionIndex += 1;
+          const activity = scheduledSuggestions[suggestionIndex];
+          const destination = selectedDestinations[Math.min(
+            Math.floor(((activity.dayNumber ?? 1) - 1) * selectedDestinations.length / tripDayCount),
+            selectedDestinations.length - 1,
+          )];
+          try {
+            const places = await api.fetchPlaces(
+              activity.title,
+              `${destination}, Japan`,
+              AbortSignal.timeout(17_000),
+            );
+            const place = places.find((candidate) =>
+              Number.isFinite(candidate.location?.latitude)
+              && Number.isFinite(candidate.location?.longitude),
+            );
+            if (place) {
+              locatedSuggestions[suggestionIndex] = {
+                ...activity,
+                locationName: [place.displayName?.text, place.formattedAddress]
+                  .filter(Boolean)
+                  .join(', ') || `${destination}, Japan`,
+                latitude: place.location?.latitude,
+                longitude: place.location?.longitude,
+              };
+            }
+          } catch (lookupError) {
+            logError(
+              'Failed to find a map location for an itinerary suggestion',
+              lookupError,
+              `TripSetup.locateSuggestion.${suggestionIndex}`,
+            );
+          }
+        }
+      };
+      await Promise.all(
+        Array.from(
+          { length: Math.min(4, scheduledSuggestions.length) },
+          () => locateNextSuggestion(),
+        ),
+      );
+      setSuggestions(locatedSuggestions);
+      const locatedCount = locatedSuggestions.filter((activity) =>
+        Number.isFinite(activity.latitude) && Number.isFinite(activity.longitude),
+      ).length;
+      setLocationLookupStatus(locatedCount === locatedSuggestions.length
+        ? 'Map locations found for every suggestion. You can now optimize walking order on each day.'
+        : locatedCount === 0
+          ? 'No map locations were found. Check that Google Places API (New) is enabled and GOOGLE_MAPS_API_KEY is configured; walking optimization needs coordinates.'
+          : `${locatedCount} of ${locatedSuggestions.length} suggestions have map coordinates. For the others, choose a specific place from Explore or search before optimizing.`);
     } catch (requestError) {
       setIsUsingFallbackPlan(false);
       logError('Failed to generate onboarding itinerary', requestError, 'TripSetup.generatePlan');
@@ -372,7 +486,7 @@ export default function TripSetup({
               <p>{formatTripDate(startDate)} – {formatTripDate(endDate)} · {tripDayCount} {tripDayCount === 1 ? 'day' : 'days'} to explore.</p>
             </div>
             <div className="trip-setup__plan-choices">
-              <button className="trip-setup__plan-choice" type="button" onClick={() => finishPlan()}>
+              <button className="trip-setup__plan-choice" type="button" onClick={() => requestPlanFinish([])}>
                 <span className="trip-setup__plan-choice-icon"><MapPin aria-hidden="true" /></span>
                 <span className="trip-setup__plan-choice-copy">
                   <strong>I’ll plan it myself</strong>
@@ -501,6 +615,9 @@ export default function TripSetup({
               </div>
 
               {error && <p className="trip-setup__error" role="alert">{error}</p>}
+              <p className="trip-setup__generating-note">
+                Google Places searches for suggested stop locations so walking optimization can use map coordinates. These searches may incur Google Maps Platform charges.
+              </p>
 
               <button className="trip-setup__submit" type="submit" disabled={isGenerating || isSaving}>
                 <Sparkles aria-hidden="true" />
@@ -513,11 +630,16 @@ export default function TripSetup({
                 <div className="trip-setup__suggestions-heading">
                   <div>
                     <p className="trip-setup__eyebrow">
-                      {isUsingFallbackPlan ? 'Local sample plan · Gemini unavailable' : 'Your first draft'}
+                      Your first draft
                     </p>
                     <h2>Here’s a little trip inspo</h2>
+                    {isGenerating && (
+                      <p className="trip-setup__generating-note" role="status">
+                        Quick starter ideas are ready while we tailor your plan.
+                      </p>
+                    )}
                   </div>
-                  <span>{suggestions.length} ideas</span>
+                  <span>{suggestions.length} ideas · 4–5 per day</span>
                 </div>
                 <div className="trip-setup__suggestion-list">
                   {suggestions.map((activity) => (
@@ -530,6 +652,9 @@ export default function TripSetup({
                         <p>{activity.description}</p>
                         <span className="trip-setup__suggestion-location">{activity.locationName}</span>
                       </div>
+                      {locationLookupStatus && (
+                        <p className="trip-setup__generating-note" role="status">{locationLookupStatus}</p>
+                      )}
                       <span className="trip-setup__suggestion-cost">
                         {activity.costAmount > 0 ? `¥${activity.costAmount.toLocaleString()}` : activity.costLabel}
                       </span>
@@ -539,10 +664,14 @@ export default function TripSetup({
                 <button
                   className="trip-setup__submit"
                   type="button"
-                  disabled={isSaving}
-                  onClick={() => finishPlan(suggestions)}
+                  disabled={isSaving || isGenerating}
+                  onClick={() => requestPlanFinish(suggestions)}
                 >
-                  {isSaving ? 'Saving your plan…' : 'Looks good, add it to my itinerary'}
+                  {isSaving
+                    ? 'Saving your plan…'
+                    : isGenerating
+                      ? 'Finding places and map locations…'
+                      : 'Looks good, add it to my itinerary'}
                   {!isSaving && <ArrowRight aria-hidden="true" />}
                 </button>
                 <p className="trip-setup__footnote">
@@ -555,6 +684,53 @@ export default function TripSetup({
           </div>
         )}
       </section>
+      {showReplaceConfirmation && (
+        <div className="trip-setup__replace-backdrop" role="presentation">
+          <section
+            className="trip-setup__replace-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="trip-setup-replace-title"
+            aria-describedby="trip-setup-replace-description"
+          >
+            <p className="trip-setup__eyebrow">Replace current itinerary?</p>
+            <h2 id="trip-setup-replace-title">Start fresh with this plan?</h2>
+            <p id="trip-setup-replace-description">
+              Your current itinerary will be replaced. Would you like to save a copy to your profile first?
+            </p>
+            {error && <p className="trip-setup__error" role="alert">{error}</p>}
+            <div className="trip-setup__replace-actions">
+              <button
+                type="button"
+                className="trip-setup__replace-save"
+                disabled={isSaving}
+                onClick={() => confirmPlanReplacement(true)}
+              >
+                Save old plan & replace
+              </button>
+              <button
+                type="button"
+                className="trip-setup__replace-discard"
+                disabled={isSaving}
+                onClick={() => confirmPlanReplacement(false)}
+              >
+                Replace without saving
+              </button>
+              <button
+                type="button"
+                className="trip-setup__replace-cancel"
+                disabled={isSaving}
+                onClick={() => {
+                  setShowReplaceConfirmation(false);
+                  setError('');
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

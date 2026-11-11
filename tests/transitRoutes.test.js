@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   convertGoogleRoutesTransitRoutes,
   createGoogleRoutesTransitRequest,
+  describeGoogleRoutesResponse,
   formatGoogleRoutesError,
 } from '../transitRoutes.js';
 
@@ -22,8 +23,12 @@ test('creates a Routes API transit request with a Japan-local departure time', (
   assert.match(request.headers['X-Goog-FieldMask'], /routes\.travelAdvisory\.transitFare/);
   assert.match(request.headers['X-Goog-FieldMask'], /routes\.legs\.steps\.staticDuration/);
   assert.doesNotMatch(request.headers['X-Goog-FieldMask'], /routes\.legs\.steps\.duration(?:,|$)/);
-  assert.equal(request.body.origin.address, 'Osaka Station, Osaka, Japan');
-  assert.equal(request.body.destination.address, 'Namba Station, Osaka, Japan');
+  assert.deepEqual(request.body.origin, {
+    location: { latLng: { latitude: 34.6937, longitude: 135.5023 } },
+  });
+  assert.deepEqual(request.body.destination, {
+    location: { latLng: { latitude: 34.7025, longitude: 135.4959 } },
+  });
   assert.equal(request.body.travelMode, 'TRANSIT');
   assert.equal(request.body.departureTime, '2026-11-13T05:00:00.000Z');
   assert.equal(request.body.computeAlternativeRoutes, true);
@@ -51,6 +56,23 @@ test('uses coordinates for GPS endpoints when no place name is supplied', () => 
   });
 });
 
+test('uses place names only when endpoint coordinates are unavailable', () => {
+  const request = createGoogleRoutesTransitRequest({
+    from: {},
+    to: { latitude: 34.7025, longitude: 135.4959 },
+    fromName: 'Osaka Station, Osaka, Japan',
+    toName: 'Senso-ji Temple and Asakusa, Tokyo, Japan',
+    date: '2026-11-13',
+    time: '14:00',
+    apiKey: 'server-only-key',
+  });
+
+  assert.deepEqual(request.body.origin, { address: 'Osaka Station, Osaka, Japan' });
+  assert.deepEqual(request.body.destination, {
+    location: { latLng: { latitude: 34.7025, longitude: 135.4959 } },
+  });
+});
+
 test('converts train/subway legs, walking-inclusive duration, distance, and JPY fare', () => {
   const routes = convertGoogleRoutesTransitRoutes({
     routes: [{
@@ -71,8 +93,10 @@ test('converts train/subway legs, walking-inclusive duration, distance, and JPY 
                 vehicle: { type: 'SUBWAY' },
               },
               stopDetails: {
-                departureStop: { name: 'Umeda' },
-                arrivalStop: { name: 'Namba' },
+                departureTime: '2026-11-12T01:06:00Z',
+                arrivalTime: '2026-11-12T01:11:00Z',
+                departureStop: { name: 'Umeda', location: { latitude: 34.7025, longitude: 135.4959 } },
+                arrivalStop: { name: 'Namba', location: { latitude: 34.6671, longitude: 135.5013 } },
               },
             },
           },
@@ -102,7 +126,18 @@ test('converts train/subway legs, walking-inclusive duration, distance, and JPY 
     mode: 'Subway / Train',
     transfers: 1,
     steps: [
-      { line: 'Midosuji', from: 'Umeda', to: 'Namba', durationMinutes: 15 },
+      {
+        line: 'Midosuji',
+        from: 'Umeda',
+        to: 'Namba',
+        durationMinutes: 15,
+        fromLatitude: 34.7025,
+        fromLongitude: 135.4959,
+        toLatitude: 34.6671,
+        toLongitude: 135.5013,
+        departureTime: '2026-11-12T01:06:00Z',
+        arrivalTime: '2026-11-12T01:11:00Z',
+      },
       { line: 'JR Osaka Loop Line', from: 'Osaka', to: 'Tennoji', durationMinutes: 10 },
     ],
   }]);
@@ -151,7 +186,9 @@ test('excludes bus-only routes and leaves unavailable fares unestimated', () => 
 
 test('handles no-route responses and rejects malformed Google Routes responses', () => {
   assert.deepEqual(convertGoogleRoutesTransitRoutes({ routes: [] }), []);
-  assert.throws(() => convertGoogleRoutesTransitRoutes({}), /unexpected transit response/i);
+  assert.deepEqual(convertGoogleRoutesTransitRoutes({}), []);
+  assert.deepEqual(convertGoogleRoutesTransitRoutes({ status: 'OK' }), []);
+  assert.throws(() => convertGoogleRoutesTransitRoutes({ routes: {} }), /unexpected transit response/i);
   assert.throws(
     () => convertGoogleRoutesTransitRoutes({ routes: [{ legs: [] }] }),
     /invalid route/i,
@@ -191,5 +228,20 @@ test('formats useful Google request errors without exposing the API key', () => 
       }],
     }, 'test-api-key'),
     'Invalid value in field request with key [redacted]; transitPreferences.allowedTravelModes: Unsupported value',
+  );
+});
+
+test('describes unexpected Google responses and redacts the API key', () => {
+  assert.equal(
+    describeGoogleRoutesResponse({ error: { message: 'Bad response for key secret-key' } }, '', 'secret-key'),
+    'Google Routes returned an error: Bad response for key [redacted]',
+  );
+  assert.equal(
+    describeGoogleRoutesResponse({ status: 'OK' }, '', 'secret-key'),
+    'Google Routes response did not contain a routes array (response fields: status).',
+  );
+  assert.equal(
+    describeGoogleRoutesResponse(null, '<html>key=secret-key</html>', 'secret-key'),
+    'Google Routes returned an unreadable response: <html>key=[redacted]</html>',
   );
 });

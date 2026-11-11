@@ -14,6 +14,16 @@ import {
   parseActivityTimeRange,
   splitActivityAroundInterruption,
 } from '../utils/itineraryScheduling';
+import {
+  countStopsSinceLastMeal,
+  getPrayerNearNow,
+  sortPlacesByDistance,
+} from '../utils/itineraryRecommendations';
+import {
+  getWalkingOptimizationBlocker,
+  optimizeDayForWalking,
+  WalkingOptimizationResult,
+} from '../utils/walkingItineraryOptimizer';
 import ItineraryImport from './ItineraryImport';
 
 interface ItineraryProps {
@@ -37,6 +47,7 @@ interface ItineraryProps {
   onAddDay: () => void;
   onDeleteDay: (day: number) => void;
   onAddActivity: (activity: Activity) => void;
+  onApplyDayWalkingPlan: (day: number, activities: Activity[]) => void;
   onDeleteActivity: (activityId: string) => void;
   onUpdateActivity: (activityId: string, updates: Partial<Activity>) => void;
   onUpdateTransport: (
@@ -66,7 +77,40 @@ interface RoutePlaceLookup {
   places: GooglePlace[];
 }
 
+interface NearbyPlaceRecommendation {
+  key: string;
+  kind: 'mosque' | 'restaurant';
+  place: GooglePlace;
+  reason: string;
+  prayerTime?: string;
+}
+
 const ROUTE_ORIGIN_ID = '__route-origin__';
+
+function getTransitStopMapUrl(
+  name: string,
+  latitude?: number,
+  longitude?: number,
+): string {
+  const query = Number.isFinite(latitude) && Number.isFinite(longitude)
+    ? `${latitude},${longitude}`
+    : name;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
+function formatTransitTime(value?: string): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  return `${new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Tokyo',
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(date)} JST`;
+}
 
 export default function Itinerary({
   itinerary,
@@ -84,6 +128,7 @@ export default function Itinerary({
   onAddDay,
   onDeleteDay,
   onAddActivity,
+  onApplyDayWalkingPlan,
   onDeleteActivity,
   onUpdateActivity,
   onUpdateTransport,
@@ -110,6 +155,16 @@ export default function Itinerary({
     0,
   );
   const dayTransportDistance = dayActivities.reduce((sum, activity) => sum + (activity.transportDistanceKm ?? 0), 0);
+  const walkingPlanSourceSignature = dayActivities
+    .map((activity) => [
+      activity.id,
+      activity.timeRange,
+      activity.category,
+      activity.latitude ?? '',
+      activity.longitude ?? '',
+      activity.fixedTime ?? '',
+    ].join(':'))
+    .join('|');
   const currentTransitOrigin = transitOrigins[selectedDay] ?? { name: '' };
   const updateTransitOrigin = (updates: Partial<TransitOrigin>) => {
     onUpdateTransitOrigin(selectedDay, { ...currentTransitOrigin, ...updates });
@@ -118,6 +173,10 @@ export default function Itinerary({
   const budgetRemaining = budgetTotal - budgetSpent;
   const [swappedLunch, setSwappedLunch] = useState(false);
   const [showAddOptions, setShowAddOptions] = useState(false);
+  const [isMapExpanded, setIsMapExpanded] = useState(false);
+  const [walkingPlan, setWalkingPlan] = useState<WalkingOptimizationResult | null>(null);
+  const [walkingPlanError, setWalkingPlanError] = useState('');
+  const [walkingPlanStatus, setWalkingPlanStatus] = useState('');
   const [showManualForm, setShowManualForm] = useState(false);
   const manualFormRef = useRef<HTMLFormElement>(null);
   const priceEstimateRequestId = useRef(0);
@@ -135,6 +194,10 @@ export default function Itinerary({
   const [isEstimatingPrice, setIsEstimatingPrice] = useState(false);
   const [priceEstimateError, setPriceEstimateError] = useState('');
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(null);
+  const [activityStartTime, setActivityStartTime] = useState('');
+  const [activityEndTime, setActivityEndTime] = useState('');
+  const [activityCost, setActivityCost] = useState('');
+  const [activityEditError, setActivityEditError] = useState('');
   const [placeSearch, setPlaceSearch] = useState('');
   const [placeSearchLocation, setPlaceSearchLocation] = useState(tripLocations[0] || 'Japan');
   const [isPlaceSearchFocused, setIsPlaceSearchFocused] = useState(false);
@@ -157,8 +220,27 @@ export default function Itinerary({
   const [routeStatus, setRouteStatus] = useState('');
   const [routeError, setRouteError] = useState('');
   const [dayPrayerTimes, setDayPrayerTimes] = useState<Array<{ name: string; time: string }>>([]);
+  const [prayerTimesDate, setPrayerTimesDate] = useState('');
   const [isLoadingPrayerTimes, setIsLoadingPrayerTimes] = useState(false);
   const [prayerTimesError, setPrayerTimesError] = useState('');
+  const [isTrackingLiveLocation, setIsTrackingLiveLocation] = useState(false);
+  const [liveLocation, setLiveLocation] = useState<{
+    latitude: number;
+    longitude: number;
+    accuracy: number;
+  } | null>(null);
+  const [liveTrackingStatus, setLiveTrackingStatus] = useState('');
+  const [liveTrackingError, setLiveTrackingError] = useState('');
+  const [trackingClock, setTrackingClock] = useState(() => new Date());
+  const [nearbyRecommendations, setNearbyRecommendations] = useState<NearbyPlaceRecommendation[]>([]);
+  const [nearbySuggestionsStatus, setNearbySuggestionsStatus] = useState('');
+  const [nearbySuggestionsError, setNearbySuggestionsError] = useState('');
+  const [nearbyRefreshCount, setNearbyRefreshCount] = useState(0);
+  const [activeRecommendationKey, setActiveRecommendationKey] = useState('');
+  const geolocationWatchId = useRef<number | null>(null);
+  const geolocationGeneration = useRef(0);
+  const nearbyRequestGeneration = useRef(0);
+  const searchedRecommendationKeys = useRef(new Set<string>());
   const activeActivity = selectedActivity
     ? itinerary.find((activity) => activity.id === selectedActivity.id) ?? selectedActivity
     : null;
@@ -174,6 +256,74 @@ export default function Itinerary({
   const activeTransitOrigin = activeActivityIndex > 0
     ? previousTransitActivity?.locationName || previousTransitActivity?.title || ''
     : currentTransitOrigin.name.trim();
+  const itineraryMapLocation = tripDestination || 'Japan';
+  const dayMapActivities = dayActivities.filter((activity) => activity.category !== 'Transit');
+  const mapStops = dayActivities
+    .filter((activity) =>
+      activity.category !== 'Transit'
+      && (
+        (Number.isFinite(activity.latitude) && Number.isFinite(activity.longitude))
+        || activity.locationName
+        || activity.category !== 'Prayer'
+      ),
+    )
+    .map((activity) => ({
+      activity,
+      location: Number.isFinite(activity.latitude) && Number.isFinite(activity.longitude)
+        ? `${activity.latitude},${activity.longitude}`
+        : activity.locationName || activity.title,
+    }));
+  const mapLiveLocation = liveLocation
+    ? `${liveLocation.latitude.toFixed(3)},${liveLocation.longitude.toFixed(3)}`
+    : null;
+  const mapRouteOrigin = mapLiveLocation
+    ? mapLiveLocation
+    : mapStops[0]?.location;
+  const mapRouteDestination = mapStops.length > 1
+    ? mapStops[mapStops.length - 1].location
+    : mapStops[0]?.location;
+  const mapSearchLocation = mapStops[0]?.location || `${itineraryMapLocation}, Japan`;
+  const mapWaypoints = mapLiveLocation
+    ? mapStops.slice(0, -1).map(({ location }) => location)
+    : mapStops.slice(1, -1).map(({ location }) => location);
+  const hasDayRoute = Boolean(mapRouteOrigin && mapRouteDestination && (mapLiveLocation || mapStops.length > 1));
+  const googleMapsDirectionsUrl = (() => {
+    if (!hasDayRoute || !mapRouteOrigin || !mapRouteDestination) return '';
+    const params = new URLSearchParams({
+      api: '1',
+      origin: mapRouteOrigin,
+      destination: mapRouteDestination,
+    });
+    params.set('travelmode', 'walking');
+    if (mapWaypoints.length > 0) params.set('waypoints', mapWaypoints.join('|'));
+    return `https://www.google.com/maps/dir/?${params.toString()}`;
+  })();
+  const itineraryMapUrl = hasDayRoute && mapRouteOrigin && mapRouteDestination
+    ? `https://maps.google.com/maps?saddr=${encodeURIComponent(mapRouteOrigin)}&daddr=${encodeURIComponent(
+      [...mapWaypoints, mapRouteDestination].join(' to:'),
+    )}&dirflg=w&output=embed`
+    : mapLiveLocation
+      ? `https://maps.google.com/maps?q=${encodeURIComponent(mapLiveLocation)}&z=16&output=embed`
+      : `https://maps.google.com/maps?q=${encodeURIComponent(mapSearchLocation)}&z=12&output=embed`;
+  const dayMapKey = `${selectedDay}:${mapLiveLocation ?? ''}:${hasDayRoute}:${itineraryMapUrl}:${mapStops
+    .map(({ activity, location }) => `${activity.id}:${activity.timeRange}:${location}`)
+    .join('|')}`;
+  const currentPrayerRecommendation = getPrayerNearNow(
+    prayerTimesDate === selectedDate ? dayPrayerTimes : [],
+    trackingClock,
+    selectedDate,
+    getTodayDateString(),
+  );
+  const currentTrackingMinutes = trackingClock.getHours() * 60 + trackingClock.getMinutes();
+  const completedStopsSinceMeal = countStopsSinceLastMeal(dayActivities, currentTrackingMinutes);
+  const shouldSuggestRestaurant = completedStopsSinceMeal >= 2;
+  const lastCompletedMeal = dayActivities
+    .filter((activity) =>
+      (activity.category === 'Dining' || activity.category === 'Halal Food')
+      && (parseActivityTimeRange(activity.timeRange)?.end ?? Number.MAX_SAFE_INTEGER) <= currentTrackingMinutes,
+    )
+    .slice(-1)[0];
+  const restaurantRecommendationKey = `restaurant:${selectedDate}:${lastCompletedMeal?.id ?? 'before-first-meal'}`;
 
   useEffect(() => {
     if (!tripLocations.includes(placeSearchLocation)) {
@@ -182,8 +332,46 @@ export default function Itinerary({
   }, [placeSearchLocation, tripDestination]);
 
   useEffect(() => {
+    if (!isMapExpanded) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsMapExpanded(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMapExpanded]);
+
+  useEffect(() => () => {
+    geolocationGeneration.current += 1;
+    nearbyRequestGeneration.current += 1;
+    if (geolocationWatchId.current !== null) {
+      navigator.geolocation?.clearWatch(geolocationWatchId.current);
+      geolocationWatchId.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    nearbyRequestGeneration.current += 1;
+    setNearbyRecommendations([]);
+    setNearbySuggestionsStatus('');
+    setNearbySuggestionsError('');
+  }, [selectedDate]);
+
+  useEffect(() => {
+    if (!isTrackingLiveLocation) return undefined;
+    const intervalId = window.setInterval(() => setTrackingClock(new Date()), 30_000);
+    return () => window.clearInterval(intervalId);
+  }, [isTrackingLiveLocation]);
+
+  useEffect(() => {
+    setWalkingPlan(null);
+    setWalkingPlanError('');
+    setWalkingPlanStatus('');
+  }, [selectedDay, walkingPlanSourceSignature]);
+
+  useEffect(() => {
     if (!prayerCity) {
       setDayPrayerTimes([]);
+      setPrayerTimesDate('');
       setPrayerTimesError('Set a supported Japanese city as the trip destination to load local prayer times.');
       setIsLoadingPrayerTimes(false);
       return;
@@ -192,6 +380,8 @@ export default function Itinerary({
     const [year, month, day] = selectedDate.split('-');
     const prayerDate = `${day}-${month}-${year}`;
     const controller = new AbortController();
+    setDayPrayerTimes([]);
+    setPrayerTimesDate('');
     async function fetchDayPrayerTimes() {
       setIsLoadingPrayerTimes(true);
       setPrayerTimesError('');
@@ -213,10 +403,12 @@ export default function Itinerary({
           });
         if (prayers.length === 0) throw new Error('Prayer times service did not return valid prayer times.');
         setDayPrayerTimes(prayers);
+        setPrayerTimesDate(selectedDate);
       } catch (error) {
         if (!controller.signal.aborted) {
           console.error('Error fetching itinerary prayer times:', error);
           setDayPrayerTimes([]);
+          setPrayerTimesDate('');
           setPrayerTimesError(error instanceof Error ? error.message : 'Unable to load prayer times.');
         }
       } finally {
@@ -227,6 +419,103 @@ export default function Itinerary({
     fetchDayPrayerTimes();
     return () => controller.abort();
   }, [prayerCity, selectedDate]);
+
+  useEffect(() => {
+    if (!isTrackingLiveLocation || !liveLocation) return;
+    const suggestionsToSearch: Array<{
+      key: string;
+      kind: NearbyPlaceRecommendation['kind'];
+      query: string;
+      includedType: 'mosque' | 'restaurant';
+      reason: string;
+      prayerTime?: string;
+    }> = [];
+    if (currentPrayerRecommendation) {
+      const key = `mosque:${selectedDate}:${currentPrayerRecommendation.name}`;
+      if (!searchedRecommendationKeys.current.has(key)) {
+        suggestionsToSearch.push({
+          key,
+          kind: 'mosque',
+          query: 'mosque',
+          includedType: 'mosque',
+          reason: `Near ${currentPrayerRecommendation.name} prayer time (${currentPrayerRecommendation.time})`,
+          prayerTime: currentPrayerRecommendation.time,
+        });
+      }
+    }
+    if (shouldSuggestRestaurant) {
+      const key = restaurantRecommendationKey;
+      if (!searchedRecommendationKeys.current.has(key)) {
+        suggestionsToSearch.push({
+          key,
+          kind: 'restaurant',
+          query: 'restaurant',
+          includedType: 'restaurant',
+          reason: `${completedStopsSinceMeal} scheduled stops since your last planned meal`,
+        });
+      }
+    }
+    if (suggestionsToSearch.length === 0) return;
+
+    const requestGeneration = nearbyRequestGeneration.current;
+    suggestionsToSearch.forEach(({ key }) => searchedRecommendationKeys.current.add(key));
+    setNearbySuggestionsStatus('Finding nearby places…');
+    setNearbySuggestionsError('');
+    Promise.all(suggestionsToSearch.map(async (suggestion) => {
+      try {
+        const places = await api.fetchNearbyPlaces(
+          suggestion.query,
+          tripDestination || 'Japan',
+          { latitude: liveLocation.latitude, longitude: liveLocation.longitude },
+          suggestion.includedType,
+        );
+        return {
+          ...suggestion,
+          places: sortPlacesByDistance(places, liveLocation.latitude, liveLocation.longitude),
+        };
+      } catch (error) {
+        return {
+          ...suggestion,
+          error: error instanceof Error ? error.message : 'Unable to find nearby places.',
+          places: [],
+        };
+      }
+    })).then((results) => {
+      if (requestGeneration !== nearbyRequestGeneration.current) return;
+      const failedResults = results.filter((result) => 'error' in result);
+      const successfulResults = results.filter((result) => !('error' in result));
+      setNearbyRecommendations((current) => [
+        ...current.filter((recommendation) =>
+          !successfulResults.some((result) => result.kind === recommendation.kind),
+        ),
+        ...successfulResults.flatMap((result) => result.places.slice(0, 3).map((place) => ({
+          key: result.key,
+          kind: result.kind,
+          place,
+          reason: result.reason,
+          prayerTime: result.prayerTime,
+        }))),
+      ]);
+      if (failedResults.length > 0) {
+        setNearbySuggestionsError(failedResults.map((result) => result.error).join(' '));
+      }
+      setNearbySuggestionsStatus(successfulResults.some((result) => result.places.length > 0)
+        ? 'Nearby suggestions are ready to review.'
+        : successfulResults.length > 0
+          ? 'No nearby matches were found.'
+          : '');
+    });
+  }, [
+    completedStopsSinceMeal,
+    currentPrayerRecommendation,
+    isTrackingLiveLocation,
+    liveLocation,
+    nearbyRefreshCount,
+    restaurantRecommendationKey,
+    selectedDate,
+    shouldSuggestRestaurant,
+    tripDestination,
+  ]);
 
   useEffect(() => {
     priceEstimateRequestId.current += 1;
@@ -382,6 +671,12 @@ export default function Itinerary({
       latitude: selectedLatitude,
       longitude: selectedLongitude,
     });
+    if (activeRecommendationKey) {
+      setNearbyRecommendations((current) =>
+        current.filter((recommendation) => recommendation.key !== activeRecommendationKey),
+      );
+      setActiveRecommendationKey('');
+    }
     setPlaceName('');
     setPlaceDescription('');
     setPlaceSearch('');
@@ -644,6 +939,126 @@ export default function Itinerary({
     );
   };
 
+  const startLiveLocationTracking = () => {
+    if (!window.isSecureContext) {
+      setLiveTrackingError('Live location requires HTTPS or localhost. Open the app securely, then allow location access in your browser.');
+      return;
+    }
+    if (!navigator.geolocation) {
+      setLiveTrackingError('Live location is not available in this browser.');
+      return;
+    }
+
+    setLiveTrackingError('');
+    setLiveTrackingStatus('Waiting for your location…');
+    setTrackingClock(new Date());
+    setIsTrackingLiveLocation(true);
+    if (geolocationWatchId.current !== null) {
+      navigator.geolocation.clearWatch(geolocationWatchId.current);
+    }
+    const generation = geolocationGeneration.current + 1;
+    geolocationGeneration.current = generation;
+    geolocationWatchId.current = navigator.geolocation.watchPosition(
+      (position) => {
+        if (geolocationGeneration.current !== generation) return;
+        setLiveTrackingError('');
+        setLiveLocation({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+        });
+        setTrackingClock(new Date());
+        setLiveTrackingStatus(`Live location on · about ${Math.round(position.coords.accuracy)} m accuracy.`);
+      },
+      (error) => {
+        if (geolocationGeneration.current !== generation) return;
+        if (error.code === error.TIMEOUT) {
+          setLiveTrackingError('GPS update took too long. Live tracking is still on and will retry automatically.');
+          setLiveTrackingStatus('Waiting for the next GPS update…');
+          return;
+        }
+        nearbyRequestGeneration.current += 1;
+        if (geolocationWatchId.current !== null) {
+          navigator.geolocation.clearWatch(geolocationWatchId.current);
+          geolocationWatchId.current = null;
+        }
+        setIsTrackingLiveLocation(false);
+        setLiveLocation(null);
+        setLiveTrackingStatus('');
+        setNearbyRecommendations([]);
+        setNearbySuggestionsStatus('');
+        setNearbySuggestionsError('');
+        searchedRecommendationKeys.current.clear();
+        setLiveTrackingError(error.code === error.PERMISSION_DENIED
+          ? 'Location permission was denied. Allow it in your browser settings, then try again.'
+          : error.code === error.TIMEOUT
+            ? 'GPS timed out. Move to a place with a clearer signal and try again.'
+            : 'Your location is unavailable. Check your device location settings and try again.');
+      },
+      { enableHighAccuracy: true, maximumAge: 10_000, timeout: 120_000 },
+    );
+  };
+
+  const stopLiveLocationTracking = () => {
+    geolocationGeneration.current += 1;
+    nearbyRequestGeneration.current += 1;
+    if (geolocationWatchId.current !== null) {
+      navigator.geolocation?.clearWatch(geolocationWatchId.current);
+      geolocationWatchId.current = null;
+    }
+    setIsTrackingLiveLocation(false);
+    setLiveLocation(null);
+    setLiveTrackingStatus('Live location stopped.');
+    setNearbyRecommendations([]);
+    setNearbySuggestionsStatus('');
+    setNearbySuggestionsError('');
+    searchedRecommendationKeys.current.clear();
+  };
+
+  const refreshNearbySuggestions = () => {
+    const activeKeys = [
+      ...(currentPrayerRecommendation
+        ? [`mosque:${selectedDate}:${currentPrayerRecommendation.name}`]
+        : []),
+      ...(shouldSuggestRestaurant ? [restaurantRecommendationKey] : []),
+    ];
+    activeKeys.forEach((key) => searchedRecommendationKeys.current.delete(key));
+    setNearbyRecommendations((current) =>
+      current.filter((recommendation) => !activeKeys.includes(recommendation.key)),
+    );
+    setNearbyRefreshCount((count) => count + 1);
+  };
+
+  const prepareNearbyRecommendation = (recommendation: NearbyPlaceRecommendation) => {
+    const name = recommendation.place.displayName?.text || 'Nearby place';
+    const isMosque = recommendation.kind === 'mosque';
+    const prayerStartMinutes = recommendation.prayerTime
+      ? Number(recommendation.prayerTime.slice(0, 2)) * 60 + Number(recommendation.prayerTime.slice(3))
+      : null;
+    const hasPrayerTime = isMosque
+      && prayerStartMinutes !== null
+      && prayerStartMinutes + 20 < 24 * 60;
+    setPlaceName(name);
+    setPlaceSearch(name);
+    setPlaceDescription(
+      `Nearby Google Maps suggestion. ${recommendation.reason}. Confirm location and suitability before visiting.`,
+    );
+    setSelectedLocation(recommendation.place.formattedAddress || '');
+    setSelectedLatitude(recommendation.place.location?.latitude);
+    setSelectedLongitude(recommendation.place.location?.longitude);
+    setCategory(isMosque ? 'Prayer' : 'Dining');
+    setCost('');
+    setPlaceDate(selectedDate);
+    setStartTime(hasPrayerTime && recommendation.prayerTime ? recommendation.prayerTime : '');
+    setEndTime(hasPrayerTime && prayerStartMinutes !== null
+      ? formatMinutes(prayerStartMinutes + 20)
+      : '');
+    setFormError('');
+    setActiveRecommendationKey(recommendation.key);
+    setShowAddOptions(false);
+    setShowManualForm(true);
+  };
+
   const applyTransitRoute = () => {
     const route = orderedRouteOptions[selectedRouteIndex];
     if (!route || !activeActivity) return;
@@ -657,8 +1072,41 @@ export default function Itinerary({
     });
   };
 
+  const saveActivityTimeAndCost = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!activeActivity) return;
+
+    const timeRange = `${activityStartTime} - ${activityEndTime}`;
+    if (!parseActivityTimeRange(timeRange)) {
+      setActivityEditError('Enter a valid start and end time; the end must be later than the start.');
+      return;
+    }
+
+    const costAmount = Number(activityCost);
+    if (activityCost.trim() === '' || !Number.isFinite(costAmount) || costAmount < 0) {
+      setActivityEditError('Enter a valid planned cost of ¥0 or more.');
+      return;
+    }
+
+    const costLabel = costAmount > 0 ? `¥${costAmount.toLocaleString()}` : 'Free';
+    onUpdateActivity(activeActivity.id, {
+      timeRange,
+      costAmount,
+      costLabel,
+      ...(activeActivity.category === 'Transit' ? { transportFare: costAmount } : {}),
+    });
+    setActivityEditError('');
+  };
+
   const openActivityDetails = (activity: Activity) => {
     setSelectedActivity(activity);
+    const range = parseActivityTimeRange(activity.timeRange);
+    setActivityStartTime(range ? formatMinutes(range.start) : '');
+    setActivityEndTime(range ? formatMinutes(range.end) : '');
+    setActivityCost(String(
+      activity.category === 'Transit' ? activity.transportFare ?? activity.costAmount : activity.costAmount,
+    ));
+    setActivityEditError('');
     setRouteOptions(activity.transportRouteOptions ?? []);
     setRoutePlaceLookup(null);
     setSelectedRouteIndex(0);
@@ -670,6 +1118,43 @@ export default function Itinerary({
     setPriceEstimateError('');
     const plannedStartTime = activity.timeRange.match(/(\d{1,2}:\d{2})/);
     if (plannedStartTime) setRouteTime(plannedStartTime[1]);
+  };
+
+  const createWalkingPlanPreview = () => {
+    setWalkingPlanError('');
+    setWalkingPlanStatus('');
+    const result = optimizeDayForWalking(dayActivities);
+    if (!result) {
+      setWalkingPlan(null);
+      const blocker = getWalkingOptimizationBlocker(dayActivities);
+      setWalkingPlanError(blocker === 'need-more-flexible-stops'
+        ? 'This day needs at least two flexible sightseeing or dining activities with valid start and end times. Prayer, transit, and activities marked fixed are not reordered.'
+        : blocker === 'need-coordinates'
+          ? 'Fewer than two flexible stops have saved map coordinates. Older saved plans may not have coordinates; build a fresh Tokyo plan or add at least two stops with locations.'
+          : blocker === 'stops-separated-by-anchors'
+            ? 'The flexible stops are split apart by fixed-time activities or stops without locations. At least two located flexible stops must be together between fixed activities.'
+            : 'The stops have locations, but their visit durations and estimated walks do not fit before the next fixed-time activity or the day end. Shorten visits or adjust the schedule, then try again.');
+      return;
+    }
+    if (result.optimizedStopCount === 0) {
+      setWalkingPlan(null);
+      setWalkingPlanStatus('The current order is already the best order this estimate found.');
+      return;
+    }
+    if (result.optimizedDistanceKm >= result.originalDistanceKm) {
+      setWalkingPlan(null);
+      setWalkingPlanStatus('This estimate did not find a shorter walking order. Your itinerary was not changed.');
+      return;
+    }
+    setWalkingPlan(result);
+  };
+
+  const applyWalkingPlan = () => {
+    if (!walkingPlan) return;
+    onApplyDayWalkingPlan(selectedDay, walkingPlan.activities);
+    setWalkingPlan(null);
+    setWalkingPlanStatus(`Applied the walking-based stop order for Day ${selectedDay}.`);
+    setWalkingPlanError('');
   };
 
   return (
@@ -706,6 +1191,72 @@ export default function Itinerary({
               <div><span>Planned time</span><strong>{activeActivity.timeRange}</strong></div>
               <div><span>Estimated cost</span><strong>{activeActivity.costLabel}</strong></div>
             </div>
+            <label className="itinerary__fixed-time-control">
+              <input
+                type="checkbox"
+                checked={activeActivity.fixedTime ?? (
+                  activeActivity.category === 'Prayer' || activeActivity.category === 'Transit'
+                )}
+                disabled={activeActivity.category === 'Prayer' || activeActivity.category === 'Transit'}
+                onChange={(event) => onUpdateActivity(activeActivity.id, { fixedTime: event.target.checked })}
+              />
+              <span>
+                Keep this time fixed during walking optimization
+                {(activeActivity.category === 'Prayer' || activeActivity.category === 'Transit')
+                  ? ' · automatically fixed'
+                  : ''}
+              </span>
+            </label>
+            <form className="itinerary__activity-edit-form" onSubmit={saveActivityTimeAndCost}>
+              <h3 className="itinerary__activity-edit-title">Edit planned time and cost</h3>
+              <div className="itinerary__field-row">
+                <label className="itinerary__field">
+                  Start time
+                  <input
+                    type="time"
+                    required
+                    value={activityStartTime}
+                    onChange={(event) => {
+                      setActivityStartTime(event.target.value);
+                      setActivityEditError('');
+                    }}
+                  />
+                </label>
+                <label className="itinerary__field">
+                  End time
+                  <input
+                    type="time"
+                    required
+                    value={activityEndTime}
+                    onChange={(event) => {
+                      setActivityEndTime(event.target.value);
+                      setActivityEditError('');
+                    }}
+                  />
+                </label>
+              </div>
+              <label className="itinerary__field">
+                Planned cost (JPY)
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  value={activityCost}
+                  onChange={(event) => {
+                    setActivityCost(event.target.value);
+                    setActivityEditError('');
+                  }}
+                />
+              </label>
+              {activityEditError && <p className="itinerary__form-error" role="alert">{activityEditError}</p>}
+              <p className="itinerary__activity-edit-note">
+                Saving updates the itinerary and its linked budget estimate. Actual spending is tracked separately.
+              </p>
+              <div className="itinerary__form-actions">
+                <button type="submit" className="itinerary__save-button">Save time and cost</button>
+              </div>
+            </form>
             <label className="itinerary__field">
               Visit date
               <input
@@ -871,8 +1422,12 @@ export default function Itinerary({
                   {routeError && <p className="itinerary__route-note" role="alert">{routeError}</p>}
                   {routeStatus && <p className="itinerary__route-note" role="status">{routeStatus}</p>}
                   {orderedRouteOptions.length > 0 && (
-                    <div className="itinerary__transit-route-list" role="group" aria-label="Google Maps transit route options">
-                      {orderedRouteOptions.map((route, index) => (
+                    <>
+                      <p className="itinerary__route-note">
+                        Board and arrival times below are from Google’s route for {routeDate} at your selected {routeTime} leave time. Times are shown in Japan time (JST) when Google provides them.
+                      </p>
+                      <div className="itinerary__transit-route-list" role="group" aria-label="Google Maps transit route options">
+                        {orderedRouteOptions.map((route, index) => (
                         <button
                           key={`${route.durationMinutes}-${route.distanceKm}-${route.mode}-${index}`}
                           type="button"
@@ -886,19 +1441,49 @@ export default function Itinerary({
                               .join(' · ') || `Route option ${index + 1}`}
                           </strong>
                           <span>{route.fareAmount !== undefined ? `¥${route.fareAmount.toLocaleString()}` : 'Fare not provided by Google Maps'}</span>
+                          {route.fareAmount !== undefined && (
+                            <span className="itinerary__route-fare-note">Total fare for this route</span>
+                          )}
                           <span>{route.durationMinutes} min · {route.transfers} transfers</span>
                           <span className="itinerary__transit-route-steps">
                             {route.steps.map((step, stepIndex) => (
                               <span key={`${step.line}-${stepIndex}`}>
                                 {stepIndex > 0 ? 'Change to ' : ''}
                                 <strong>{step.line}</strong>: {step.from} → {step.to} ({step.durationMinutes} min)
+                                {(formatTransitTime(step.departureTime) || formatTransitTime(step.arrivalTime)) && (
+                                  <span className="itinerary__transit-schedule" aria-label="Google transit schedule">
+                                    {formatTransitTime(step.departureTime) && (
+                                      <span>Board {formatTransitTime(step.departureTime)}</span>
+                                    )}
+                                    {formatTransitTime(step.arrivalTime) && (
+                                      <span>Arrive {formatTransitTime(step.arrivalTime)}</span>
+                                    )}
+                                  </span>
+                                )}
+                                <span className="itinerary__station-map-links">
+                                  <a
+                                    href={getTransitStopMapUrl(step.from, step.fromLatitude, step.fromLongitude)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    <MapPin aria-hidden="true" /> Map {step.from}
+                                  </a>
+                                  <a
+                                    href={getTransitStopMapUrl(step.to, step.toLatitude, step.toLongitude)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    <MapPin aria-hidden="true" /> Map {step.to}
+                                  </a>
+                                </span>
                               </span>
                             ))}
                           </span>
                         </button>
-                      ))}
-                      <button type="button" onClick={applyTransitRoute}>Save selected route to itinerary</button>
-                    </div>
+                        ))}
+                        <button type="button" onClick={applyTransitRoute}>Save selected route to itinerary</button>
+                      </div>
+                    </>
                   )}
                   {orderedRouteOptions.length === 0 && activeActivity.transportRouteSteps?.length ? (
                     <div className="itinerary__saved-route" aria-label="Saved train and subway route">
@@ -915,6 +1500,32 @@ export default function Itinerary({
                         <span key={`${step.line}-${index}`}>
                           {index > 0 ? 'Change to ' : ''}
                           <strong>{step.line}</strong>: {step.from} → {step.to} ({step.durationMinutes} min)
+                          {(formatTransitTime(step.departureTime) || formatTransitTime(step.arrivalTime)) && (
+                            <span className="itinerary__transit-schedule" aria-label="Saved Google transit schedule">
+                              {formatTransitTime(step.departureTime) && (
+                                <span>Board {formatTransitTime(step.departureTime)}</span>
+                              )}
+                              {formatTransitTime(step.arrivalTime) && (
+                                <span>Arrive {formatTransitTime(step.arrivalTime)}</span>
+                              )}
+                            </span>
+                          )}
+                          <span className="itinerary__station-map-links">
+                            <a
+                              href={getTransitStopMapUrl(step.from, step.fromLatitude, step.fromLongitude)}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <MapPin aria-hidden="true" /> Map {step.from}
+                            </a>
+                            <a
+                              href={getTransitStopMapUrl(step.to, step.toLatitude, step.toLongitude)}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <MapPin aria-hidden="true" /> Map {step.to}
+                            </a>
+                          </span>
                         </span>
                       ))}
                     </div>
@@ -1007,6 +1618,9 @@ export default function Itinerary({
             <button type="button" className="itinerary__save-trip-button" onClick={onSaveTrip}>
               <Save aria-hidden="true" /> Save trip
             </button>
+            <button type="button" className="itinerary__walking-optimize-button" onClick={createWalkingPlanPreview}>
+              <Navigation aria-hidden="true" /> Optimize walking order
+            </button>
             <label className="itinerary__trip-start">
               Trip starts
               <input
@@ -1018,6 +1632,51 @@ export default function Itinerary({
               />
             </label>
           </div>
+
+          {walkingPlanError && <p className="itinerary__walking-plan-message itinerary__walking-plan-message--error" role="alert">{walkingPlanError}</p>}
+          {walkingPlanStatus && <p className="itinerary__walking-plan-message" role="status">{walkingPlanStatus}</p>}
+          {walkingPlan && (
+            <section className="itinerary__walking-preview" aria-label={`Walking route preview for Day ${selectedDay}`}>
+              <div className="itinerary__walking-preview-heading">
+                <div>
+                  <h3>Day {selectedDay} walking-order preview</h3>
+                  <p>
+                    Approximate only: straight-line distance × 1.3, walking at 5 km/h. No Google routing requests were made.
+                  </p>
+                </div>
+                <span>
+                  {walkingPlan.originalDistanceKm} km → {walkingPlan.optimizedDistanceKm} km
+                  {' · '}
+                  {walkingPlan.originalWalkingMinutes} → {walkingPlan.optimizedWalkingMinutes} min estimated walking
+                </span>
+              </div>
+              {walkingPlan.skippedStopCount > 0 && (
+                <p className="itinerary__walking-plan-message">
+                  {walkingPlan.skippedStopCount} fixed-time, unlocated, or non-optimizable entries remain in place.
+                </p>
+              )}
+              <ol className="itinerary__walking-preview-list">
+                {walkingPlan.activities.map((activity) => (
+                  <li key={activity.id}>
+                    <strong>{activity.title}</strong>
+                    <span>{activity.timeRange}</span>
+                    {(activity.fixedTime ?? (
+                      activity.category === 'Prayer' || activity.category === 'Transit'
+                    )) && (
+                      <small>Fixed time</small>
+                    )}
+                  </li>
+                ))}
+              </ol>
+              <p className="itinerary__walking-plan-message">
+                Prayer and transit activities stay fixed. Other activities marked fixed stay in place; stops without coordinates remain in their current position. Review the times before applying; actual walking routes may be longer.
+              </p>
+              <div className="itinerary__walking-preview-actions">
+                <button type="button" onClick={() => setWalkingPlan(null)}>Cancel</button>
+                <button type="button" onClick={applyWalkingPlan}>Apply Day {selectedDay} order</button>
+              </div>
+            </section>
+          )}
 
           <ItineraryImport
             currentTripStartDate={tripStartDate}
@@ -1411,7 +2070,16 @@ export default function Itinerary({
                 </label>
               </div>
               <div className="itinerary__form-actions">
-                <button type="button" className="itinerary__cancel-button" onClick={() => setShowManualForm(false)}>Cancel</button>
+                <button
+                  type="button"
+                  className="itinerary__cancel-button"
+                  onClick={() => {
+                    setShowManualForm(false);
+                    setActiveRecommendationKey('');
+                  }}
+                >
+                  Cancel
+                </button>
                 <button type="submit" className="itinerary__save-button">Add to itinerary</button>
               </div>
             </form>
@@ -1419,23 +2087,162 @@ export default function Itinerary({
         </section>
       </div>
 
-      {/* Right Column (Desktop suggestions & Static Map view) */}
-      <div className="itinerary__sidebar">
-        <div className="itinerary__map-card">
-          <img
-            src="https://lh3.googleusercontent.com/aida-public/AB6AXuBN18w7oZ3dPH2Qsbm2wKZ5Z2wj3xzNb326lpHdUPERLkKODQV70u2zyKHty_7964znR2a2DapPkQfdIkv6h0VAmwJQOW8a4K_cqszzt4tNRFDCkAJVVm4Z_i3uyBuaTBAaAyvR3bFsFQ4OdFWdWmDDKUlwkF34S4Ewj7G4C8W3qSnPo3fuIOifmN4vJQrzZ482KxyQUPhv5Boc9gSxJfMcxoPQrOuMGndkL5M0jNS3yasV2glzRwdE1o37CgPNRntHDUArYHW3fCQh"
-            alt="Osaka Map suggestions"
-            className="itinerary__map-image"
-          />
+      <section className="itinerary__map-section" aria-label={`Day ${selectedDay} route map`}>
+        <div className="itinerary__map-heading">
           <div className="itinerary__map-label">
             <MapPin className="itinerary__map-pin" />
             <span className="itinerary__map-caption">
-              Osaka Active Grid
+              Day {selectedDay} map · {mapStops.length} {mapStops.length === 1 ? 'stop' : 'stops'}
             </span>
           </div>
+          <div className="itinerary__map-actions">
+            <button
+              type="button"
+              className="itinerary__map-track"
+              onClick={isTrackingLiveLocation ? stopLiveLocationTracking : startLiveLocationTracking}
+            >
+              <Navigation aria-hidden="true" />
+              {isTrackingLiveLocation ? 'Stop live tracking' : 'Start live tracking'}
+            </button>
+            <button
+              type="button"
+              className="itinerary__map-expand"
+              onClick={() => setIsMapExpanded(true)}
+              aria-haspopup="dialog"
+            >
+              Expand map
+            </button>
+          </div>
         </div>
-
-      </div>
+        <p className="itinerary__map-privacy">
+          {isTrackingLiveLocation
+            ? 'Live location is shared with Google Maps and Google Places to center the map and find nearby suggestions. It is not saved by this app; the planned route is not a GPS trail.'
+            : 'Live location is off. Start tracking to show your position and get nearby mosque and restaurant suggestions.'}
+        </p>
+        {liveTrackingStatus && <p className="itinerary__map-status" role="status">{liveTrackingStatus}</p>}
+        {liveTrackingError && <p className="itinerary__map-error" role="alert">{liveTrackingError}</p>}
+        <iframe
+          key={dayMapKey}
+          className="itinerary__inline-map"
+          src={itineraryMapUrl}
+          title={`Google Maps route for Day ${selectedDay}`}
+          loading="lazy"
+          referrerPolicy="no-referrer-when-downgrade"
+          allowFullScreen
+        />
+        <div className="itinerary__map-stops" aria-label={`Planned stops for Day ${selectedDay}`}>
+          {dayMapActivities.length === 0 ? (
+            <p>No planned stops for this day yet.</p>
+          ) : dayMapActivities.map((activity, index) => (
+            <div className="itinerary__map-stop" key={activity.id}>
+              <span>{index + 1}</span>
+              <div>
+                <strong>{activity.title}</strong>
+                <p>
+                  {activity.timeRange} · {activity.locationName || (
+                    Number.isFinite(activity.latitude) && Number.isFinite(activity.longitude)
+                      ? `${activity.latitude},${activity.longitude}`
+                      : activity.category === 'Prayer'
+                        ? 'Prayer stop · choose a nearby mosque'
+                        : 'Location not specified'
+                  )}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+        {isTrackingLiveLocation && (
+          <section className="itinerary__nearby-suggestions" aria-label="Nearby place suggestions">
+            <div className="itinerary__nearby-heading">
+              <div>
+                <h3>Nearby suggestions</h3>
+                <p>
+                  Mosques are suggested near prayer time. Restaurants are suggested after two scheduled non-meal stops whose times have passed without a planned meal; transit legs do not count.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={refreshNearbySuggestions}
+                disabled={!liveLocation || (!currentPrayerRecommendation && !shouldSuggestRestaurant)}
+              >
+                Refresh
+              </button>
+            </div>
+            {nearbySuggestionsStatus && <p className="itinerary__map-status" role="status">{nearbySuggestionsStatus}</p>}
+            {nearbySuggestionsError && <p className="itinerary__map-error" role="alert">{nearbySuggestionsError}</p>}
+            {nearbyRecommendations.length > 0 && (
+              <div className="itinerary__nearby-list">
+                {nearbyRecommendations.map((recommendation) => {
+                  const name = recommendation.place.displayName?.text || 'Nearby place';
+                  const mapsUrl = recommendation.place.googleMapsUri
+                    || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name)}`;
+                  return (
+                    <article className="itinerary__nearby-card" key={`${recommendation.key}:${recommendation.place.id}`}>
+                      <div>
+                        <strong>{name}</strong>
+                        <p>
+                          {recommendation.reason}
+                          {recommendation.place.formattedAddress ? ` · ${recommendation.place.formattedAddress}` : ''}
+                          {recommendation.kind === 'restaurant' ? ' · Halal status is not verified; confirm with the venue.' : ''}
+                        </p>
+                      </div>
+                      <div className="itinerary__nearby-actions">
+                        <a href={mapsUrl} target="_blank" rel="noreferrer">View map</a>
+                        <button type="button" onClick={() => prepareNearbyRecommendation(recommendation)}>
+                          Review and add
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+      </section>
+      {isMapExpanded && (
+        <div
+          className="itinerary__map-backdrop"
+          onClick={() => setIsMapExpanded(false)}
+          role="presentation"
+        >
+          <section
+            className="itinerary__map-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Day ${selectedDay} route map`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="itinerary__map-dialog-heading">
+              <strong>Day {selectedDay} route · {mapStops.length} {mapStops.length === 1 ? 'stop' : 'stops'}</strong>
+              <button type="button" onClick={() => setIsMapExpanded(false)} aria-label="Close map">
+                <X aria-hidden="true" />
+              </button>
+            </div>
+            <iframe
+              key={`expanded:${dayMapKey}`}
+              className="itinerary__expanded-map"
+              src={itineraryMapUrl}
+              title={`Google Maps route for Day ${selectedDay}`}
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              allowFullScreen
+            />
+            <a
+              className="itinerary__map-open-link"
+              href={googleMapsDirectionsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                liveLocation
+                  ? `${liveLocation.latitude},${liveLocation.longitude}`
+                  : mapSearchLocation,
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {hasDayRoute ? 'Open day route in Google Maps' : 'Open map in Google Maps'}
+            </a>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

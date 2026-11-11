@@ -20,9 +20,20 @@ const TRANSIT_FIELD_MASK = [
 ].join(',');
 
 function createWaypoint(coordinates, name) {
-  return name?.trim()
-    ? { address: name.trim() }
-    : { location: { latLng: { latitude: coordinates.latitude, longitude: coordinates.longitude } } };
+  if (
+    Number.isFinite(coordinates?.latitude)
+    && Number.isFinite(coordinates?.longitude)
+  ) {
+    return {
+      location: {
+        latLng: {
+          latitude: coordinates.latitude,
+          longitude: coordinates.longitude,
+        },
+      },
+    };
+  }
+  return name?.trim() ? { address: name.trim() } : null;
 }
 
 export function createGoogleRoutesTransitRequest({
@@ -77,6 +88,23 @@ export function formatGoogleRoutesError(error, apiKey) {
   return detail.replaceAll(apiKey, '[redacted]').slice(0, 500);
 }
 
+export function describeGoogleRoutesResponse(result, rawBody, apiKey) {
+  if (result?.error) {
+    const status = typeof result.error.status === 'string' ? `${result.error.status}: ` : '';
+    const detail = formatGoogleRoutesError(result.error, apiKey);
+    return `Google Routes returned an error: ${status}${detail || 'No details provided.'}`;
+  }
+  if (result && typeof result === 'object' && !Array.isArray(result)) {
+    const fields = Object.keys(result).slice(0, 12).join(', ');
+    return `Google Routes response did not contain a routes array${fields ? ` (response fields: ${fields})` : ''}.`;
+  }
+
+  const bodyPreview = typeof rawBody === 'string'
+    ? rawBody.replaceAll(apiKey, '[redacted]').replace(/\s+/g, ' ').trim().slice(0, 300)
+    : '';
+  return `Google Routes returned an unreadable response${bodyPreview ? `: ${bodyPreview}` : '.'}`;
+}
+
 function durationInSeconds(duration) {
   if (typeof duration !== 'string') return null;
   const match = duration.match(/^(\d+(?:\.\d+)?)s$/);
@@ -106,7 +134,11 @@ function convertFare(fare) {
 }
 
 export function convertGoogleRoutesTransitRoutes(data) {
-  if (!data || !Array.isArray(data.routes)) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Google Routes returned an unexpected transit response.');
+  }
+  if (data.routes === undefined) return [];
+  if (!Array.isArray(data.routes)) {
     throw new Error('Google Routes returned an unexpected transit response.');
   }
 
@@ -143,6 +175,12 @@ export function convertGoogleRoutesTransitRoutes(data) {
       const fullName = details.transitLine.name;
       const departureStop = details.stopDetails?.departureStop?.name;
       const arrivalStop = details.stopDetails?.arrivalStop?.name;
+      const departureLocation = details.stopDetails?.departureStop?.location?.latLng
+        ?? details.stopDetails?.departureStop?.location;
+      const arrivalLocation = details.stopDetails?.arrivalStop?.location?.latLng
+        ?? details.stopDetails?.arrivalStop?.location;
+      const departureTime = details.stopDetails?.departureTime;
+      const arrivalTime = details.stopDetails?.arrivalTime;
       supportedSteps.push({
         line: (typeof shortName === 'string' && shortName.trim())
           || (typeof fullName === 'string' && fullName.trim())
@@ -151,6 +189,24 @@ export function convertGoogleRoutesTransitRoutes(data) {
         to: typeof arrivalStop === 'string' && arrivalStop.trim() ? arrivalStop : 'Alighting station',
         durationMinutes: Math.round(durationSeconds / 60),
         mode: isSubway ? 'Subway' : 'Train',
+        ...(typeof departureTime === 'string' && Number.isFinite(Date.parse(departureTime))
+          ? { departureTime }
+          : {}),
+        ...(typeof arrivalTime === 'string' && Number.isFinite(Date.parse(arrivalTime))
+          ? { arrivalTime }
+          : {}),
+        ...(Number.isFinite(departureLocation?.latitude) && Number.isFinite(departureLocation?.longitude)
+          ? {
+            fromLatitude: departureLocation.latitude,
+            fromLongitude: departureLocation.longitude,
+          }
+          : {}),
+        ...(Number.isFinite(arrivalLocation?.latitude) && Number.isFinite(arrivalLocation?.longitude)
+          ? {
+            toLatitude: arrivalLocation.latitude,
+            toLongitude: arrivalLocation.longitude,
+          }
+          : {}),
       });
     }
 
@@ -167,11 +223,26 @@ export function convertGoogleRoutesTransitRoutes(data) {
       ...(fareAmount === undefined ? {} : { fareAmount }),
       mode: [...new Set(supportedSteps.map((step) => step.mode))].join(' / '),
       transfers: Math.max(0, supportedSteps.length - 1),
-      steps: supportedSteps.map(({ line, from, to, durationMinutes }) => ({
+      steps: supportedSteps.map(({
         line,
         from,
         to,
         durationMinutes,
+        departureTime,
+        arrivalTime,
+        fromLatitude,
+        fromLongitude,
+        toLatitude,
+        toLongitude,
+      }) => ({
+        line,
+        from,
+        to,
+        durationMinutes,
+        ...(departureTime ? { departureTime } : {}),
+        ...(arrivalTime ? { arrivalTime } : {}),
+        ...(fromLatitude === undefined || fromLongitude === undefined ? {} : { fromLatitude, fromLongitude }),
+        ...(toLatitude === undefined || toLongitude === undefined ? {} : { toLatitude, toLongitude }),
       })),
     }];
   });
