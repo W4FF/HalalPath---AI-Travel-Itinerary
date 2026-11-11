@@ -30,6 +30,10 @@ interface GooglePlaceSearchResponse {
   places?: GooglePlace[];
 }
 
+interface GoogleNearbyPlaceSearchResponse {
+  places?: GooglePlace[];
+}
+
 interface TransitRouteResponse {
   routes?: TransitRouteOption[];
 }
@@ -84,6 +88,42 @@ class ApiService {
       throw new Error('Google Places returned an unexpected place search response.');
     }
 
+    return data.places;
+  }
+
+  public async fetchNearbyPrayerPlaces(
+    location: { latitude: number; longitude: number },
+    signal?: AbortSignal,
+  ): Promise<GooglePlace[]> {
+    const response = await fetch(`${this.baseUrl}/nearby-prayer`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(location),
+      signal,
+    });
+
+    if (!response.ok) {
+      const responseBody = await response.text();
+      let errorDetail = responseBody;
+      try {
+        const errorData = JSON.parse(responseBody) as { error?: string };
+        errorDetail = errorData.error ?? responseBody;
+      } catch {
+        // Use the response body as-is when it is not JSON.
+      }
+
+      throw new Error(
+        `Nearby prayer place search failed (${response.status})${errorDetail ? `: ${errorDetail}` : '.'}`,
+      );
+    }
+
+    const data = (await response.json()) as GoogleNearbyPlaceSearchResponse;
+    if (!Array.isArray(data.places)) {
+      throw new Error('Google Places returned an unexpected nearby prayer place response.');
+    }
     return data.places;
   }
 
