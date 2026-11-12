@@ -36,6 +36,8 @@ Run `npm run dev` to start the app and backend together at `http://localhost:300
 
 The endpoint returns AI-generated replies and structured itinerary suggestions. Recommendations are not live-verified; confirm venue details, halal status, prayer times, prices, and opening hours before visiting.
 
+For the installed Android app, open **Profile > Server Connection Settings** and enter the public HTTPS URL of the HalalPath Express backend. The backend must run this project's server (for example, with `npm start`) and have its server-side API keys configured. Do not enter a static frontend hosting URL. Browser users served by the backend on the same host can leave this setting blank.
+
 ## Editing itinerary times and costs
 
 Open an itinerary activity to manually edit its start time, end time, and planned cost in Japanese yen, then save. The app rejects invalid times and negative or missing costs; edits are saved with the itinerary. Activity costs update the linked Food, Public transport, or Entry ticket estimates in Budget Analysis (Shopping remains a separate allowance). Transit cost edits also update the planned fare. These planned amounts are separate from expenses logged as actually spent.

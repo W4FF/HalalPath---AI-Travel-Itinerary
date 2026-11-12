@@ -46,6 +46,20 @@ class ApiService {
 
   private constructor() {}
 
+  private async parseJsonResponse<T>(response: Response, serviceName: string): Promise<T> {
+    const responseBody = await response.text();
+    try {
+      return JSON.parse(responseBody) as T;
+    } catch {
+      if (/^\s*<(?:!doctype html|html)\b/i.test(responseBody)) {
+        throw new Error(
+          `${serviceName} returned a web page instead of API data. On a phone, open Profile > Server Connection Settings and enter the public URL of the HalalPath backend server.`,
+        );
+      }
+      throw new Error(`${serviceName} returned an invalid response.`);
+    }
+  }
+
   public static getInstance(): ApiService {
     if (!ApiService.instance) {
       ApiService.instance = new ApiService();
@@ -111,7 +125,7 @@ class ApiService {
       );
     }
 
-    const data = (await response.json()) as GooglePlaceSearchResponse;
+    const data = await this.parseJsonResponse<GooglePlaceSearchResponse>(response, 'Google Places');
     if (!Array.isArray(data.places)) {
       throw new Error('Google Places returned an unexpected place search response.');
     }
@@ -148,7 +162,7 @@ class ApiService {
       );
     }
 
-    const data = (await response.json()) as GoogleNearbyPlaceSearchResponse;
+    const data = await this.parseJsonResponse<GoogleNearbyPlaceSearchResponse>(response, 'Google Places');
     if (!Array.isArray(data.places)) {
       throw new Error('Google Places returned an unexpected nearby prayer place response.');
     }
@@ -183,7 +197,7 @@ class ApiService {
       );
     }
 
-    const data = (await response.json()) as GooglePlace;
+    const data = await this.parseJsonResponse<GooglePlace>(response, 'Google Places');
     if (!data || data.id !== placeId) {
       throw new Error('Google Places returned unexpected place details.');
     }
@@ -232,7 +246,7 @@ class ApiService {
       );
     }
 
-    const data = (await response.json()) as TransitRouteResponse;
+    const data = await this.parseJsonResponse<TransitRouteResponse>(response, 'Transit service');
     if (!Array.isArray(data.routes) || data.routes.some((route) =>
       !route
       || !Number.isFinite(route.durationMinutes)

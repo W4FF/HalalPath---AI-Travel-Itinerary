@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ArrowLeft, Compass, ShieldCheck, Sparkles } from 'lucide-react';
-import { AuthUser } from '../types/auth';
+import { ArrowLeft, Compass, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
+import { AuthUser, GUEST_USER } from '../types/auth';
 import { requestPasswordReset, resetPassword, signIn, signUp } from '../utils/authService';
 import './AuthScreen.css';
 
@@ -81,6 +81,10 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               </button>
               <button type="button" className="auth-secondary-button" onClick={() => changeMode('login')}>
                 I already have an account
+              </button>
+              <button type="button" className="auth-guest-button" onClick={() => onAuthenticated(GUEST_USER)}>
+                <UserCheck aria-hidden="true" className="w-4 h-4 inline mr-1" />
+                Continue as Guest (Offline Mode)
               </button>
             </div>
             <p className="auth-privacy-note"><ShieldCheck aria-hidden="true" /> Your account is protected with a secure password.</p>

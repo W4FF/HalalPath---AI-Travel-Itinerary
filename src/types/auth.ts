@@ -4,3 +4,10 @@ export interface AuthUser {
   email: string;
   avatarDataUrl?: string | null;
 }
+
+export const GUEST_USER: AuthUser = {
+  id: 'guest',
+  username: 'Traveler',
+  email: 'guest@halalpath.local',
+};
+

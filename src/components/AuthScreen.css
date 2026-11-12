@@ -62,8 +62,13 @@
 }
 
 .auth-primary-button,
-.auth-secondary-button {
+.auth-secondary-button,
+.auth-guest-button {
   @apply w-full min-h-12 px-4 rounded-xl text-sm font-bold transition-all disabled:cursor-wait disabled:opacity-60;
+}
+
+.auth-guest-button {
+  @apply bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-[0.99];
 }
 
 .auth-primary-button {

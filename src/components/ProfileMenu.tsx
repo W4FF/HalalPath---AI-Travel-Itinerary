@@ -67,10 +67,10 @@ export default function ProfileMenu({
     const trimmed = serverUrl.trim();
     if (trimmed) {
       localStorage.setItem('API_BASE_URL', trimmed);
-      setServerSavedMsg('Server URL saved!');
+      setServerSavedMsg('Server URL saved. Reload the app to reconnect.');
     } else {
       localStorage.removeItem('API_BASE_URL');
-      setServerSavedMsg('Reset to default');
+      setServerSavedMsg('Reset to default. Reload the app to reconnect.');
     }
     setTimeout(() => setServerSavedMsg(''), 3000);
   };
@@ -259,7 +259,7 @@ export default function ProfileMenu({
                 </div>
                 {serverSavedMsg && <p className="profile-menu__server-msg">{serverSavedMsg}</p>}
                 <p className="profile-menu__server-help">
-                  Enter your Render, Railway, or ngrok URL to access AI Chat, Auth, and Google Places from anywhere.
+                  For the installed phone app, enter the public HTTPS URL of the HalalPath backend server (not a static website URL). This enables AI Chat, Auth, and Google Places.
                 </p>
               </div>
             )}

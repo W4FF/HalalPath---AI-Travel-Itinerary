@@ -3,7 +3,7 @@ import './App.css';
 import { Home, Compass, Calendar, MapPin, Menu, Bell, Sparkles, X, Heart, Shield, HelpCircle, Check, Share2, LoaderCircle, ScanLine } from 'lucide-react';
 import { INITIAL_ITINERARY } from './data';
 import { Place, Activity, BudgetPlan, TransitOrigin, Expense, SavedTrip } from './types';
-import { AuthUser } from './types/auth';
+import { AuthUser, GUEST_USER } from './types/auth';
 import { logError, safeSync } from './utils/errorHandler';
 import { getCurrentUser, signOut } from './utils/authService';
 import { getTodayDateString, isDateString } from './utils/itineraryDate';
@@ -817,9 +817,25 @@ export default function App() {
     return (
       <main className="auth-loading">
         <p className="auth-loading__error" role="alert">{authError}</p>
-        <button type="button" className="auth-loading__retry" onClick={() => window.location.reload()}>
-          Try again
-        </button>
+        <div className="flex flex-col gap-2.5 w-full max-w-xs mt-4">
+          <button
+            type="button"
+            className="auth-primary-button"
+            onClick={() => {
+              setAuthUser(GUEST_USER);
+              setAuthStatus('ready');
+            }}
+          >
+            Continue Offline as Guest
+          </button>
+          <button
+            type="button"
+            className="auth-secondary-button"
+            onClick={() => window.location.reload()}
+          >
+            Try connecting again
+          </button>
+        </div>
       </main>
     );
   }

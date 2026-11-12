@@ -37,11 +37,13 @@ async function requestAuth(
 }
 
 export async function getCurrentUser(): Promise<AuthUser | null> {
-  const result = await requestAuth('session');
-  if (result.user === undefined) {
-    throw new Error('The account service returned an unexpected response.');
+  try {
+    const result = await requestAuth('session');
+    return result.user ?? null;
+  } catch {
+    // When offline, running in standalone APK, or server unreachable, gracefully return null
+    return null;
   }
-  return result.user;
 }
 
 export async function signUp(
