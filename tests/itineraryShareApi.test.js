@@ -5,15 +5,21 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { createAppDatabase } from '../database.js';
 import { registerItineraryShareRoutes } from '../shareRoutes.js';
 
 test('creates and retrieves a validated public itinerary snapshot with budget summary', async () => {
   const directory = mkdtempSync(path.join(tmpdir(), 'halalpath-share-test-'));
   const previousDatabasePath = process.env.HALALPATH_DB_PATH;
+  const previousDatabaseUrl = process.env.DATABASE_URL;
+  const previousRender = process.env.RENDER;
+  delete process.env.DATABASE_URL;
+  delete process.env.RENDER;
   process.env.HALALPATH_DB_PATH = path.join(directory, 'shares.sqlite');
   const app = express();
   app.use(express.json({ limit: '256kb' }));
-  const database = registerItineraryShareRoutes(app, directory);
+  const database = await createAppDatabase(directory);
+  registerItineraryShareRoutes(app, database);
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -74,9 +80,13 @@ test('creates and retrieves a validated public itinerary snapshot with budget su
     await new Promise((resolve, reject) => {
       server.close((error) => error ? reject(error) : resolve());
     });
-    database.close();
+    await database.close();
     if (previousDatabasePath === undefined) delete process.env.HALALPATH_DB_PATH;
     else process.env.HALALPATH_DB_PATH = previousDatabasePath;
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabaseUrl;
+    if (previousRender === undefined) delete process.env.RENDER;
+    else process.env.RENDER = previousRender;
     rmSync(directory, { recursive: true, force: true });
   }
 });

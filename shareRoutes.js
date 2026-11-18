@@ -1,7 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import Database from 'better-sqlite3';
 
 const SHARE_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const ACTIVITY_CATEGORIES = new Set(['Sightseeing', 'Halal Food', 'Dining', 'Prayer', 'Transit']);
@@ -130,28 +127,10 @@ function createShareRateLimiter() {
   };
 }
 
-export function registerItineraryShareRoutes(app, rootDirectory) {
-  const databasePath = process.env.HALALPATH_DB_PATH
-    ? path.resolve(process.env.HALALPATH_DB_PATH)
-    : path.join(rootDirectory, 'data', 'halalpath.sqlite');
-  fs.mkdirSync(path.dirname(databasePath), { recursive: true });
-  const database = new Database(databasePath);
-  database.pragma('journal_mode = WAL');
-  database.exec(`
-    CREATE TABLE IF NOT EXISTS itinerary_shares (
-      id TEXT PRIMARY KEY,
-      snapshot_json TEXT NOT NULL,
-      created_at INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS itinerary_shares_created_at ON itinerary_shares(created_at);
-  `);
-  const createShare = database.prepare(
-    'INSERT INTO itinerary_shares (id, snapshot_json, created_at) VALUES (?, ?, ?)',
-  );
-  const findShare = database.prepare('SELECT snapshot_json FROM itinerary_shares WHERE id = ?');
+export function registerItineraryShareRoutes(app, database) {
   const limitCreation = createShareRateLimiter();
 
-  app.post('/api/itinerary-shares', limitCreation, (request, response) => {
+  app.post('/api/itinerary-shares', limitCreation, async (request, response) => {
     const snapshot = normalizeItineraryShareSnapshot(request.body);
     if (!snapshot) {
       response.status(400).json({ error: 'The itinerary or budget summary is incomplete or invalid.' });
@@ -165,7 +144,10 @@ export function registerItineraryShareRoutes(app, rootDirectory) {
 
     try {
       const id = randomBytes(32).toString('base64url');
-      createShare.run(id, snapshotJson, Date.now());
+      await database.query(
+        'INSERT INTO itinerary_shares (id, snapshot_json, created_at) VALUES (?, ?, ?)',
+        [id, snapshotJson, Date.now()],
+      );
       response.status(201).json({ id });
     } catch (error) {
       console.error('Failed to store itinerary share:', error);
@@ -173,13 +155,17 @@ export function registerItineraryShareRoutes(app, rootDirectory) {
     }
   });
 
-  app.get('/api/itinerary-shares/:id', (request, response) => {
+  app.get('/api/itinerary-shares/:id', async (request, response) => {
     if (!SHARE_ID_PATTERN.test(request.params.id)) {
       response.status(404).json({ error: 'This itinerary share link is invalid or no longer available.' });
       return;
     }
     try {
-      const row = findShare.get(request.params.id);
+      const { rows } = await database.query(
+        'SELECT snapshot_json FROM itinerary_shares WHERE id = ?',
+        [request.params.id],
+      );
+      const row = rows[0];
       if (!row) {
         response.status(404).json({ error: 'This itinerary share link is invalid or no longer available.' });
         return;
@@ -190,5 +176,4 @@ export function registerItineraryShareRoutes(app, rootDirectory) {
       response.status(500).json({ error: 'The shared itinerary could not be loaded. Please try again.' });
     }
   });
-  return database;
 }

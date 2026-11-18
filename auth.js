@@ -1,9 +1,7 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
-import fs from 'node:fs';
-import path from 'node:path';
-import Database from 'better-sqlite3';
 import nodemailer from 'nodemailer';
+import { createAppDatabase } from './database.js';
 
 const scrypt = promisify(scryptCallback);
 const SESSION_DURATION_SECONDS = 60 * 60 * 12;
@@ -32,22 +30,26 @@ function readSessionToken(request) {
   return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 }
 
-function setSessionCookie(response, token, rememberMe) {
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+function setSessionCookie(response, token, rememberMe, origin) {
+  const crossOriginApp = origin === 'https://localhost' || origin === 'capacitor://localhost';
+  const sameSite = crossOriginApp ? 'None' : 'Strict';
+  const secure = process.env.NODE_ENV === 'production' || crossOriginApp ? '; Secure' : '';
   const maxAge = rememberMe
     ? `; Max-Age=${REMEMBERED_SESSION_DURATION_SECONDS}`
     : '';
   response.setHeader(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Strict${maxAge}${secure}`,
+    `${SESSION_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=${sameSite}${maxAge}${secure}`,
   );
 }
 
-function clearSessionCookie(response) {
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+function clearSessionCookie(response, origin) {
+  const crossOriginApp = origin === 'https://localhost' || origin === 'capacitor://localhost';
+  const sameSite = crossOriginApp ? 'None' : 'Strict';
+  const secure = process.env.NODE_ENV === 'production' || crossOriginApp ? '; Secure' : '';
   response.setHeader(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure}`,
+    `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=0${secure}`,
   );
 }
 
@@ -111,30 +113,33 @@ function validateCredentials(request, response, mode) {
   return { email, password, username, rememberMe: body.rememberMe === true };
 }
 
-function issueSession(database, userId, response, rememberMe = false) {
+async function issueSession(database, userId, response, rememberMe = false, origin) {
   const token = randomBytes(32).toString('base64url');
   const duration = rememberMe
     ? REMEMBERED_SESSION_DURATION_SECONDS
     : SESSION_DURATION_SECONDS;
   const expiresAt = Date.now() + duration * 1000;
-  database.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
-    .run(hashToken(token), userId, expiresAt);
-  setSessionCookie(response, token, rememberMe);
+  await database.query(
+    'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
+    [hashToken(token), userId, expiresAt],
+  );
+  setSessionCookie(response, token, rememberMe, origin);
 }
 
 function isValidEmail(email) {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-function getAuthenticatedUser(database, request) {
+async function getAuthenticatedUser(database, request) {
   const token = readSessionToken(request);
   if (!token) return null;
-  return database.prepare(`
+  const { rows } = await database.query(`
     SELECT users.id, users.username, users.email, users.avatar_data_url
     FROM sessions
     JOIN users ON users.id = sessions.user_id
     WHERE sessions.token_hash = ? AND sessions.expires_at > ?
-  `).get(hashToken(token), Date.now());
+  `, [hashToken(token), Date.now()]);
+  return rows[0] ?? null;
 }
 
 function getMailTransport() {
@@ -166,69 +171,47 @@ function getMailTransport() {
   };
 }
 
-export function registerAuthRoutes(app, rootDirectory) {
-  const databasePath = process.env.HALALPATH_DB_PATH
-    ? path.resolve(process.env.HALALPATH_DB_PATH)
-    : path.join(rootDirectory, 'data', 'halalpath.sqlite');
-  fs.mkdirSync(path.dirname(databasePath), { recursive: true });
-
-  const database = new Database(databasePath);
-  database.pragma('journal_mode = WAL');
-  database.pragma('foreign_keys = ON');
-  database.exec(`
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      username TEXT NOT NULL COLLATE NOCASE UNIQUE,
-      email TEXT NOT NULL COLLATE NOCASE UNIQUE,
-      password_hash TEXT NOT NULL,
-      avatar_data_url TEXT,
-      created_at INTEGER NOT NULL
+export async function registerAuthRoutes(app, rootDirectory) {
+  const database = await createAppDatabase(rootDirectory);
+  const findUserByEmail = async (email) => {
+    const { rows } = await database.query(
+      'SELECT id, username, email, password_hash FROM users WHERE email = ?',
+      [email],
     );
-    CREATE TABLE IF NOT EXISTS sessions (
-      token_hash TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      expires_at INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
-    CREATE TABLE IF NOT EXISTS password_reset_tokens (
-      token_hash TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      expires_at INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS password_reset_expiry ON password_reset_tokens(expires_at);
-  `);
-  const userColumns = database.pragma('table_info(users)');
-  if (!userColumns.some((column) => column.name === 'avatar_data_url')) {
-    database.exec('ALTER TABLE users ADD COLUMN avatar_data_url TEXT');
-  }
-
-  const findUserByEmail = database.prepare(
-    'SELECT id, username, email, password_hash FROM users WHERE email = ?',
-  );
-  const findSessionUser = database.prepare(`
+    return rows[0] ?? null;
+  };
+  const findSessionUser = async (tokenHash, now) => {
+    const { rows } = await database.query(`
     SELECT users.id, users.username, users.email, users.avatar_data_url
     FROM sessions
     JOIN users ON users.id = sessions.user_id
     WHERE sessions.token_hash = ? AND sessions.expires_at > ?
-  `);
+    `, [tokenHash, now]);
+    return rows[0] ?? null;
+  };
   const rateLimit = createAuthRateLimiter();
 
-  app.get('/api/auth/session', (request, response) => {
-    const now = Date.now();
-    database.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now);
-    const token = readSessionToken(request);
-    if (!token) {
-      response.json({ user: null });
-      return;
-    }
+  app.get('/api/auth/session', async (request, response) => {
+    try {
+      const now = Date.now();
+      await database.query('DELETE FROM sessions WHERE expires_at <= ?', [now]);
+      const token = readSessionToken(request);
+      if (!token) {
+        response.json({ user: null });
+        return;
+      }
 
-    const user = findSessionUser.get(hashToken(token), now);
-    if (!user) {
-      clearSessionCookie(response);
-      response.json({ user: null });
-      return;
+      const user = await findSessionUser(hashToken(token), now);
+      if (!user) {
+        clearSessionCookie(response, request.get('Origin'));
+        response.json({ user: null });
+        return;
+      }
+      response.json({ user: publicUser(user) });
+    } catch (error) {
+      console.error('Account session lookup failed:', error);
+      response.status(500).json({ error: 'Your account session could not be checked. Please try again.' });
     }
-    response.json({ user: publicUser(user) });
   });
 
   app.post('/api/auth/signup', rateLimit, async (request, response) => {
@@ -244,16 +227,24 @@ export function registerAuthRoutes(app, rootDirectory) {
         email: credentials.email,
         passwordHash: `scrypt$${salt.toString('hex')}$${derivedKey.toString('hex')}`,
       };
-      const createAccountAndSession = database.transaction(() => {
-        database.prepare(
-          'INSERT INTO users (id, username, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
-        ).run(user.id, user.username, user.email, user.passwordHash, Date.now());
-        issueSession(database, user.id, response, credentials.rememberMe);
-      });
-      createAccountAndSession();
+      const token = randomBytes(32).toString('base64url');
+      const expiresAt = Date.now() + (
+        credentials.rememberMe ? REMEMBERED_SESSION_DURATION_SECONDS : SESSION_DURATION_SECONDS
+      ) * 1000;
+      await database.transaction([
+        {
+          sql: 'INSERT INTO users (id, username, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+          parameters: [user.id, user.username, user.email, user.passwordHash, Date.now()],
+        },
+        {
+          sql: 'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
+          parameters: [hashToken(token), user.id, expiresAt],
+        },
+      ]);
+      setSessionCookie(response, token, credentials.rememberMe, request.get('Origin'));
       response.status(201).json({ user: publicUser(user) });
     } catch (error) {
-      if (error && typeof error === 'object' && 'code' in error && error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+      if (error && typeof error === 'object' && 'code' in error && ['23505', 'SQLITE_CONSTRAINT_UNIQUE'].includes(String(error.code))) {
         response.status(409).json({ error: 'That username or email is already in use.' });
         return;
       }
@@ -267,7 +258,7 @@ export function registerAuthRoutes(app, rootDirectory) {
     if (!credentials) return;
 
     try {
-      const user = findUserByEmail.get(credentials.email);
+      const user = await findUserByEmail(credentials.email);
       if (!user) {
         await derivePassword(credentials.password, randomBytes(16));
         response.status(401).json({ error: 'Email or password is incorrect.' });
@@ -285,7 +276,7 @@ export function registerAuthRoutes(app, rootDirectory) {
         return;
       }
 
-      issueSession(database, user.id, response, credentials.rememberMe);
+      await issueSession(database, user.id, response, credentials.rememberMe, request.get('Origin'));
       response.json({ user: publicUser(user) });
     } catch (error) {
       console.error('Account login failed:', error);
@@ -293,37 +284,46 @@ export function registerAuthRoutes(app, rootDirectory) {
     }
   });
 
-  app.post('/api/auth/logout', (request, response) => {
-    const token = readSessionToken(request);
-    if (token) {
-      database.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+  app.post('/api/auth/logout', async (request, response) => {
+    try {
+      const token = readSessionToken(request);
+      if (token) {
+        await database.query('DELETE FROM sessions WHERE token_hash = ?', [hashToken(token)]);
+      }
+      clearSessionCookie(response, request.get('Origin'));
+      response.status(204).end();
+    } catch (error) {
+      console.error('Account logout failed:', error);
+      response.status(500).json({ error: 'Sign out could not be completed. Please try again.' });
     }
-    clearSessionCookie(response);
-    response.status(204).end();
   });
 
-  app.put('/api/auth/profile/avatar', (request, response) => {
-    const user = getAuthenticatedUser(database, request);
-    if (!user) {
-      response.status(401).json({ error: 'Sign in to update your profile photo.' });
-      return;
-    }
+  app.put('/api/auth/profile/avatar', async (request, response) => {
+    try {
+      const user = await getAuthenticatedUser(database, request);
+      if (!user) {
+        response.status(401).json({ error: 'Sign in to update your profile photo.' });
+        return;
+      }
 
-    const { avatarDataUrl } = request.body ?? {};
-    if (avatarDataUrl !== null && (
-      typeof avatarDataUrl !== 'string'
-      || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatarDataUrl)
-      || Buffer.byteLength(avatarDataUrl.slice(avatarDataUrl.indexOf(',') + 1), 'base64') > MAX_AVATAR_BYTES
-    )) {
-      response.status(400).json({ error: 'Choose a JPEG, PNG, or WebP image smaller than 512 KB.' });
-      return;
-    }
+      const { avatarDataUrl } = request.body ?? {};
+      if (avatarDataUrl !== null && (
+        typeof avatarDataUrl !== 'string'
+        || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatarDataUrl)
+        || Buffer.byteLength(avatarDataUrl.slice(avatarDataUrl.indexOf(',') + 1), 'base64') > MAX_AVATAR_BYTES
+      )) {
+        response.status(400).json({ error: 'Choose a JPEG, PNG, or WebP image smaller than 512 KB.' });
+        return;
+      }
 
-    database.prepare('UPDATE users SET avatar_data_url = ? WHERE id = ?')
-      .run(avatarDataUrl, user.id);
-    response.json({
-      user: publicUser({ ...user, avatar_data_url: avatarDataUrl }),
-    });
+      await database.query('UPDATE users SET avatar_data_url = ? WHERE id = ?', [avatarDataUrl, user.id]);
+      response.json({
+        user: publicUser({ ...user, avatar_data_url: avatarDataUrl }),
+      });
+    } catch (error) {
+      console.error('Profile photo update failed:', error);
+      response.status(500).json({ error: 'Your profile photo could not be updated. Please try again.' });
+    }
   });
 
   app.post('/api/auth/password/forgot', rateLimit, async (request, response) => {
@@ -343,7 +343,9 @@ export function registerAuthRoutes(app, rootDirectory) {
       return;
     }
 
-    const appBaseUrl = process.env.APP_BASE_URL || `http://localhost:${port}`;
+    const appBaseUrl = process.env.APP_BASE_URL
+      || process.env.RENDER_EXTERNAL_URL
+      || `http://localhost:${Number(process.env.PORT) || 3000}`;
     let resetUrl;
     try {
       resetUrl = new URL('/', appBaseUrl);
@@ -361,32 +363,42 @@ export function registerAuthRoutes(app, rootDirectory) {
       return;
     }
 
-    const user = findUserByEmail.get(email);
-    if (user) {
-      const token = randomBytes(32).toString('base64url');
-      const tokenHash = hashToken(token);
-      const expiresAt = Date.now() + PASSWORD_RESET_DURATION_MS;
-      database.prepare('DELETE FROM password_reset_tokens WHERE user_id = ?').run(user.id);
-      database.prepare(
-        'INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
-      ).run(tokenHash, user.id, expiresAt);
+    try {
+      const user = await findUserByEmail(email);
+      if (user) {
+        const token = randomBytes(32).toString('base64url');
+        const tokenHash = hashToken(token);
+        const expiresAt = Date.now() + PASSWORD_RESET_DURATION_MS;
+        await database.transaction([
+          {
+            sql: 'DELETE FROM password_reset_tokens WHERE user_id = ?',
+            parameters: [user.id],
+          },
+          {
+            sql: 'INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
+            parameters: [tokenHash, user.id, expiresAt],
+          },
+        ]);
 
-      resetUrl.searchParams.set('reset', token);
+        resetUrl.searchParams.set('reset', token);
 
-      try {
-        await mail.transport.sendMail({
-          from: mail.from,
-          to: user.email,
-          subject: 'Reset your HalalPath password',
-          text: `We received a request to reset your HalalPath password. Use this link within 1 hour:\n\n${resetUrl.toString()}\n\nIf you did not request this, you can ignore this email.`,
-        });
-      } catch (error) {
-        database.prepare('DELETE FROM password_reset_tokens WHERE token_hash = ?').run(tokenHash);
-        console.error('Password reset email delivery failed:', error);
+        try {
+          await mail.transport.sendMail({
+            from: mail.from,
+            to: user.email,
+            subject: 'Reset your HalalPath password',
+            text: `We received a request to reset your HalalPath password. Use this link within 1 hour:\n\n${resetUrl.toString()}\n\nIf you did not request this, you can ignore this email.`,
+          });
+        } catch (error) {
+          await database.query('DELETE FROM password_reset_tokens WHERE token_hash = ?', [tokenHash]);
+          console.error('Password reset email delivery failed:', error);
+        }
       }
+      response.json({ message: PASSWORD_RESET_MESSAGE });
+    } catch (error) {
+      console.error('Password reset request failed:', error);
+      response.status(500).json({ error: 'Your password reset request could not be completed. Please try again.' });
     }
-
-    response.json({ message: PASSWORD_RESET_MESSAGE });
   });
 
   app.post('/api/auth/password/reset', rateLimit, async (request, response) => {
@@ -401,9 +413,18 @@ export function registerAuthRoutes(app, rootDirectory) {
       return;
     }
 
-    const reset = database.prepare(
-      'SELECT user_id FROM password_reset_tokens WHERE token_hash = ? AND expires_at > ?',
-    ).get(hashToken(token), Date.now());
+    let reset;
+    try {
+      const result = await database.query(
+        'SELECT user_id FROM password_reset_tokens WHERE token_hash = ? AND expires_at > ?',
+        [hashToken(token), Date.now()],
+      );
+      reset = result.rows[0];
+    } catch (error) {
+      console.error('Password reset token lookup failed:', error);
+      response.status(500).json({ error: 'Your password reset could not be completed. Please try again.' });
+      return;
+    }
     if (!reset) {
       response.status(400).json({ error: 'This password reset link is invalid or has expired.' });
       return;
@@ -413,14 +434,21 @@ export function registerAuthRoutes(app, rootDirectory) {
       const salt = randomBytes(16);
       const derivedKey = await derivePassword(password, salt);
       const passwordHash = `scrypt$${salt.toString('hex')}$${derivedKey.toString('hex')}`;
-      const resetPassword = database.transaction(() => {
-        database.prepare('UPDATE users SET password_hash = ? WHERE id = ?')
-          .run(passwordHash, reset.user_id);
-        database.prepare('DELETE FROM password_reset_tokens WHERE user_id = ?').run(reset.user_id);
-        database.prepare('DELETE FROM sessions WHERE user_id = ?').run(reset.user_id);
-      });
-      resetPassword();
-      clearSessionCookie(response);
+      await database.transaction([
+        {
+          sql: 'UPDATE users SET password_hash = ? WHERE id = ?',
+          parameters: [passwordHash, reset.user_id],
+        },
+        {
+          sql: 'DELETE FROM password_reset_tokens WHERE user_id = ?',
+          parameters: [reset.user_id],
+        },
+        {
+          sql: 'DELETE FROM sessions WHERE user_id = ?',
+          parameters: [reset.user_id],
+        },
+      ]);
+      clearSessionCookie(response, request.get('Origin'));
       response.json({ message: 'Your password has been reset. Sign in with your new password.' });
     } catch (error) {
       console.error('Password reset failed:', error);
@@ -428,5 +456,5 @@ export function registerAuthRoutes(app, rootDirectory) {
     }
   });
 
-  return () => database.close();
+  return database;
 }

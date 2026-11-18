@@ -24,10 +24,37 @@ const requestCounts = new Map();
 const allowedCategories = ['Sightseeing', 'Halal Food', 'Dining', 'Prayer', 'Transit'];
 
 app.disable('x-powered-by');
+const allowedOrigins = new Set([
+  'https://localhost',
+  'capacitor://localhost',
+  ...(process.env.CORS_ALLOWED_ORIGINS || '').split(',').map((origin) => origin.trim()).filter(Boolean),
+]);
+app.use((request, response, next) => {
+  const origin = request.get('Origin');
+  if (!origin) {
+    next();
+    return;
+  }
+  if (!allowedOrigins.has(origin)) {
+    next();
+    return;
+  }
+  response.setHeader('Access-Control-Allow-Origin', origin);
+  response.setHeader('Access-Control-Allow-Credentials', 'true');
+  response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+  response.setHeader('Access-Control-Allow-Headers', 'Accept, Content-Type');
+  response.setHeader('Access-Control-Max-Age', '600');
+  response.vary('Origin');
+  if (request.method === 'OPTIONS') {
+    response.sendStatus(204);
+    return;
+  }
+  next();
+});
 app.use('/api/auth/profile/avatar', express.json({ limit: '1mb' }));
 app.use(express.json({ limit: '256kb' }));
-registerAuthRoutes(app, rootDirectory);
-registerItineraryShareRoutes(app, rootDirectory);
+const database = await registerAuthRoutes(app, rootDirectory);
+registerItineraryShareRoutes(app, database);
 
 app.use('/api/ai', (request, response, next) => {
   const now = Date.now();
@@ -916,6 +943,21 @@ if (isDevelopment) {
   });
 }
 
-app.listen(port, '0.0.0.0', () => {
+const httpServer = app.listen(port, '0.0.0.0', () => {
   console.log(`HalalPath server listening on http://localhost:${port}`);
 });
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    httpServer.close((error) => {
+      if (error) {
+        console.error('Failed to close the HTTP server cleanly:', error);
+        process.exitCode = 1;
+      }
+      Promise.resolve(database.close()).catch((closeError) => {
+        console.error('Failed to close the database connection cleanly:', closeError);
+        process.exitCode = 1;
+      });
+    });
+  });
+}

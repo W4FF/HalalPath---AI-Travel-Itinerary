@@ -14,6 +14,7 @@ async function requestAuth(
 ): Promise<AuthResponse> {
   const response = await fetch(getApiUrl(`/api/auth/${path}`), {
     method: body ? method ?? 'POST' : 'GET',
+    credentials: 'include',
     headers: body
       ? { 'Content-Type': 'application/json', Accept: 'application/json' }
       : { Accept: 'application/json' },

@@ -6,7 +6,7 @@
 
 The app starts with a welcome screen where travelers can create an account using a username, email address, and password, or sign in with an existing email and password. Gmail addresses and other valid email addresses are accepted. Successful sign-in displays the username on the home page and the profile icon opens account details and sign-out.
 
-Accounts are stored in a local SQLite database at `data/halalpath.sqlite` by default. Passwords are stored as scrypt hashes, and the browser receives an HTTP-only session cookie; raw passwords and session tokens are not stored in browser storage. Sign-in cookies expire when the browser session ends unless **Remember me** is selected, which keeps the session for 30 days. Profile photos are compressed and stored with the account in SQLite. The database directory is excluded from Git. Set `HALALPATH_DB_PATH` to choose another database file location.
+Accounts are stored in a local SQLite database at `data/halalpath.sqlite` by default. Set `DATABASE_URL` to use PostgreSQL instead, as in a hosted deployment. Passwords are stored as scrypt hashes, and the browser receives an HTTP-only session cookie; raw passwords and session tokens are not stored in browser storage. Sign-in cookies expire when the browser session ends unless **Remember me** is selected, which keeps the session for 30 days. Profile photos are compressed and stored with the account in the configured database. The local database directory is excluded from Git. Set `HALALPATH_DB_PATH` to choose another SQLite file location.
 
 Password recovery sends a single-use link that expires after one hour. Configure SMTP in the server's project-root `.env.local` file:
 
@@ -33,6 +33,29 @@ GEMINI_API_KEY=your_gemini_api_key
 The AI endpoint uses `GEMINI_API_KEY` only on the server. Optionally set `GEMINI_MODEL` to choose a supported model; the default is `gemini-2.5-flash`. Never put provider keys in a `VITE_` variable or client code, and do not commit `.env.local`.
 
 Run `npm run dev` to start the app and backend together at `http://localhost:3000`. For production, run `npm run build` and then `npm start`; `npm run preview` also serves the built app through Express. Node.js 20 or later is required.
+
+## Deploy to Render Free with PostgreSQL
+
+The repository includes a Render Blueprint in `render.yaml`. It creates a free web service; because Render's free service filesystem is not persistent, connect it to a managed PostgreSQL database (for example, a free-tier provider that supplies a PostgreSQL connection URL). Create the database first and retain its connection URL.
+
+1. Push the repository to GitHub and choose **New → Blueprint** in Render, then select the repository and apply `render.yaml`.
+2. In Render's environment settings, set `DATABASE_URL` to the PostgreSQL connection URL. The Blueprint enables SSL for the database connection.
+3. Enter newly rotated `GEMINI_API_KEY`, `GOOGLE_MAPS_API_KEY`, and `FOURSQUARE_API_KEY` values in Render's environment settings. Do not commit them or paste them into chat.
+4. Wait for the service deployment. Render shows its public HTTPS URL (the service's **External URL**); the backend serves both the web app and API at this address. `APP_BASE_URL` defaults to Render's `RENDER_EXTERNAL_URL` for password-reset links.
+5. To build an APK that can sign in before a profile exists, set `VITE_API_BASE_URL` to the External URL before building:
+
+   ```powershell
+   $env:VITE_API_BASE_URL = "https://your-service.onrender.com"
+   npm run build
+   npx cap sync android
+   Push-Location android
+   .\gradlew.bat assembleDebug
+   Pop-Location
+   ```
+
+   The API allows the Capacitor origins `https://localhost` and `capacitor://localhost`; set `CORS_ALLOWED_ORIGINS` to a comma-separated list if using another frontend origin. After signing in, **Profile → Server Connection Settings** can override the server URL.
+
+New hosted accounts, sessions, password-reset tokens, and itinerary share links are stored in PostgreSQL. Existing local SQLite account data is not automatically copied to the hosted database. Itineraries and budgets saved by the client remain browser-local and are not synced between devices.
 
 The endpoint returns AI-generated replies and structured itinerary suggestions. Recommendations are not live-verified; confirm venue details, halal status, prayer times, prices, and opening hours before visiting.
 
