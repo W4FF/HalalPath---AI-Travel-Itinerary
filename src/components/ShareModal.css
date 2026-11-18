@@ -30,7 +30,8 @@
 .share-modal__download-button svg { @apply h-4 w-4; }
 .share-modal__download-note { @apply text-[10px] leading-relaxed text-slate-500; }
 .share-modal__share-options { @apply flex gap-2; }
-.share-modal__share-button { @apply flex-1 flex flex-col items-center justify-center gap-2 p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200/40 transition-all cursor-pointer; }
+.share-modal__share-button { @apply flex-1 flex flex-col items-center justify-center gap-2 p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200/40 transition-all cursor-pointer no-underline; }
+.share-modal__share-button[aria-disabled="true"] { @apply pointer-events-none opacity-50; }
 .share-modal__share-icon-frame { @apply w-10 h-10 rounded-full flex items-center justify-center; }
 .share-modal__share-icon-frame--whatsapp { @apply bg-[#25D366]/10 text-[#25D366]; }
 .share-modal__share-icon-frame--telegram { @apply bg-[#0088cc]/10 text-[#0088cc]; }
@@ -38,6 +39,10 @@
 .share-modal__share-icon { @apply w-5 h-5; }
 .share-modal__share-icon--filled { @apply fill-current; }
 .share-modal__share-label { @apply text-[10px] font-bold text-slate-700; }
+.share-modal__share-status { @apply text-[10px] font-semibold text-slate-500; }
+.share-modal__share-error { @apply flex items-center justify-between gap-3 text-[10px] font-semibold text-red-700; }
+.share-modal__share-error button { @apply shrink-0 rounded-lg border border-red-200 px-2.5 py-1.5 font-bold text-red-700 hover:bg-red-50; }
+.share-modal__share-note { @apply rounded-xl bg-slate-50 px-3 py-2.5 text-[10px] leading-relaxed text-slate-500; }
 .share-modal__link-control { @apply flex items-center p-1.5 rounded-xl border border-slate-200 bg-white focus-within:border-emerald-600 transition-colors shadow-inner; }
 .share-modal__link-icon-wrap { @apply px-3 text-slate-400; }
 .share-modal__link-icon { @apply w-4 h-4; }
@@ -45,16 +50,5 @@
 .share-modal__copy-button { @apply ml-2 px-4 py-2 text-white font-bold text-xs rounded-xl transition-all active:scale-95 flex items-center gap-1 shadow-md cursor-pointer uppercase tracking-wider; }
 .share-modal__copy-button--copied { @apply bg-emerald-800; }
 .share-modal__copy-button--ready { @apply bg-emerald-700 hover:bg-emerald-800; }
+.share-modal__copy-button:disabled { @apply cursor-not-allowed opacity-50; }
 .share-modal__copy-icon { @apply w-3.5 h-3.5; }
-.share-modal__collaboration { @apply flex items-center justify-between p-4 rounded-2xl bg-amber-50 border border-amber-200/60 shadow-sm; }
-.share-modal__collaboration-copy { @apply flex flex-col gap-0.5 pr-4; }
-.share-modal__collaboration-title { @apply flex items-center gap-1.5 font-bold text-xs text-slate-700; }
-.share-modal__users-icon { @apply w-4 h-4 text-amber-700; }
-.share-modal__collaboration-description { @apply text-[10px] text-slate-500 font-bold uppercase tracking-wider mt-1 leading-relaxed; }
-.share-modal__switch { @apply relative inline-flex items-center cursor-pointer shrink-0; }
-.share-modal__switch-input { @apply sr-only; }
-.share-modal__switch-track { @apply relative w-11 h-6 bg-slate-200 rounded-full transition-colors; }
-.share-modal__switch-track::after { content: ''; @apply absolute top-0.5 left-0.5 h-5 w-5 bg-white border border-slate-300 rounded-full transition-transform; }
-.share-modal__switch-input:checked + .share-modal__switch-track { @apply bg-emerald-700; }
-.share-modal__switch-input:checked + .share-modal__switch-track::after { transform: translateX(100%); @apply border-white; }
-.share-modal__switch-input:focus-visible + .share-modal__switch-track { @apply outline-2 outline-offset-2 outline-emerald-700; }

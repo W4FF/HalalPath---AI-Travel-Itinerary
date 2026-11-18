@@ -1142,6 +1142,8 @@ export default function App() {
           endDate={tripEndDate}
           activities={itinerary}
           transitOrigins={transitOrigins}
+          plannedBudget={effectiveBudgetPlan}
+          expenses={expenses}
           onImportFile={handleImportItinerary}
         />
       )}

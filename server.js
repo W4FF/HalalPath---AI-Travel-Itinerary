@@ -11,6 +11,7 @@ import {
 } from './transitRoutes.js';
 import { createServer as createViteServer } from 'vite';
 import { registerAuthRoutes } from './auth.js';
+import { registerItineraryShareRoutes } from './shareRoutes.js';
 
 dotenv.config({ path: ['.env.local', '.env'] });
 
@@ -24,8 +25,9 @@ const allowedCategories = ['Sightseeing', 'Halal Food', 'Dining', 'Prayer', 'Tra
 
 app.disable('x-powered-by');
 app.use('/api/auth/profile/avatar', express.json({ limit: '1mb' }));
-app.use(express.json({ limit: '16kb' }));
+app.use(express.json({ limit: '256kb' }));
 registerAuthRoutes(app, rootDirectory);
+registerItineraryShareRoutes(app, rootDirectory);
 
 app.use('/api/ai', (request, response, next) => {
   const now = Date.now();

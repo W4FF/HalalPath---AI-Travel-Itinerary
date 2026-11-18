@@ -1,9 +1,18 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './ShareModal.css';
-import { X, Calendar, Download, Link, Check, Users, MessageSquare, Send, Mail } from 'lucide-react';
-import { Activity, TransitOrigin } from '../types';
+import { X, Calendar, Download, Link, Check, MessageSquare, Send, Mail } from 'lucide-react';
+import { Activity, BudgetPlan, Expense, TransitOrigin } from '../types';
 import { formatTripDate } from '../utils/itineraryDate';
 import { createItineraryExport, downloadItineraryFile, ImportedItineraryMetadata, sanitizeItineraryFileName } from '../utils/itineraryExport';
+import { getApiUrl } from '../utils/apiConfig';
+import {
+  createEmailShareUrl,
+  createItineraryShareMessage,
+  createSharedBudgetSummary,
+  createTelegramShareUrl,
+  createWhatsAppShareUrl,
+  ItineraryShareSnapshot,
+} from '../utils/itineraryShare';
 import ItineraryImport from './ItineraryImport';
 
 interface ShareModalProps {
@@ -13,6 +22,8 @@ interface ShareModalProps {
   endDate: string;
   activities: Activity[];
   transitOrigins: Record<number, TransitOrigin>;
+  plannedBudget: BudgetPlan;
+  expenses: Expense[];
   onImportFile: (
     activities: Activity[],
     tripStartDate: string,
@@ -28,17 +39,91 @@ export default function ShareModal({
   endDate,
   activities,
   transitOrigins,
+  plannedBudget,
+  expenses,
   onImportFile,
 }: ShareModalProps) {
   const [copied, setCopied] = useState(false);
-  const [allowEdit, setAllowEdit] = useState(false);
+  const [shareUrl, setShareUrl] = useState('');
+  const [shareError, setShareError] = useState('');
+  const [isCreatingShare, setIsCreatingShare] = useState(false);
   const [fileName, setFileName] = useState(`${destination || 'Japan'}-itinerary`);
   const [importKey, setImportKey] = useState(0);
+  const shareRequest = useRef<Promise<string> | null>(null);
 
-  const handleCopyLink = () => {
-    setCopied(true);
-    void navigator.clipboard?.writeText(window.location.href);
-    setTimeout(() => setCopied(false), 2000);
+  const snapshot = useMemo<ItineraryShareSnapshot>(() => ({
+    destination: destination || 'Japan',
+    startDate,
+    endDate,
+    activities,
+    transitOrigins,
+    budget: createSharedBudgetSummary(plannedBudget, expenses),
+  }), [destination, startDate, endDate, activities, transitOrigins, plannedBudget, expenses]);
+
+  const createShareLink = useCallback((): Promise<string> => {
+    if (shareUrl) return Promise.resolve(shareUrl);
+    if (shareRequest.current) return shareRequest.current;
+
+    setIsCreatingShare(true);
+    setShareError('');
+    const request = fetch(getApiUrl('/api/itinerary-shares'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(snapshot),
+    }).then(async (response) => {
+      let result: unknown;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error('The share service returned an invalid response.');
+      }
+      if (!response.ok) {
+        const message = typeof result === 'object' && result !== null && 'error' in result
+          ? String(result.error)
+          : 'The share link could not be created.';
+        throw new Error(message);
+      }
+      if (
+        typeof result !== 'object'
+        || result === null
+        || !('id' in result)
+        || typeof result.id !== 'string'
+        || !/^[A-Za-z0-9_-]{43}$/.test(result.id)
+      ) {
+        throw new Error('The share service returned an invalid link.');
+      }
+      const apiOrigin = new URL(getApiUrl('/api/itinerary-shares'), window.location.href).origin;
+      return new URL(`/share/${result.id}`, apiOrigin).toString();
+    });
+
+    shareRequest.current = request;
+    request.then(
+      (url) => setShareUrl(url),
+      (error: unknown) => {
+        shareRequest.current = null;
+        setShareError(error instanceof Error ? error.message : 'The share link could not be created.');
+      },
+    ).finally(() => setIsCreatingShare(false));
+    return request;
+  }, [shareUrl, snapshot]);
+
+  useEffect(() => {
+    void createShareLink().catch(() => undefined);
+  }, [createShareLink]);
+
+  const handleCopyLink = async () => {
+    setShareError('');
+    try {
+      const url = shareUrl || await createShareLink();
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Copying links is not supported in this browser.');
+      }
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch (error) {
+      setShareError(error instanceof Error ? error.message : 'The share link could not be copied.');
+    }
   };
 
   const handleDownload = () => {
@@ -116,43 +201,60 @@ export default function ShareModal({
             onImport={handleImport}
           />
 
-          {/* Share Grid */}
           <section className="share-modal__section">
-            <h4 className="share-modal__section-title">
-              Share via
-            </h4>
+            <h4 className="share-modal__section-title">Share via</h4>
             <div className="share-modal__share-options">
-              {/* WhatsApp */}
-              <button className="share-modal__share-button">
+              <a
+                className="share-modal__share-button"
+                href={shareUrl ? createWhatsAppShareUrl(createItineraryShareMessage(snapshot), shareUrl) : undefined}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-disabled={!shareUrl}
+                onClick={(event) => { if (!shareUrl) event.preventDefault(); }}
+              >
                 <div className="share-modal__share-icon-frame share-modal__share-icon-frame--whatsapp">
                   <MessageSquare className="share-modal__share-icon share-modal__share-icon--filled" />
                 </div>
                 <span className="share-modal__share-label">WhatsApp</span>
-              </button>
+              </a>
 
-              {/* Telegram */}
-              <button className="share-modal__share-button">
+              <a
+                className="share-modal__share-button"
+                href={shareUrl ? createTelegramShareUrl(createItineraryShareMessage(snapshot), shareUrl) : undefined}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-disabled={!shareUrl}
+                onClick={(event) => { if (!shareUrl) event.preventDefault(); }}
+              >
                 <div className="share-modal__share-icon-frame share-modal__share-icon-frame--telegram">
                   <Send className="share-modal__share-icon share-modal__share-icon--filled" />
                 </div>
                 <span className="share-modal__share-label">Telegram</span>
-              </button>
+              </a>
 
-              {/* Email */}
-              <button className="share-modal__share-button">
+              <a
+                className="share-modal__share-button"
+                href={shareUrl ? createEmailShareUrl(createItineraryShareMessage(snapshot), shareUrl, snapshot.destination) : undefined}
+                aria-disabled={!shareUrl}
+                onClick={(event) => { if (!shareUrl) event.preventDefault(); }}
+              >
                 <div className="share-modal__share-icon-frame share-modal__share-icon-frame--email">
                   <Mail className="share-modal__share-icon" />
                 </div>
                 <span className="share-modal__share-label">Email</span>
-              </button>
+              </a>
             </div>
+            {isCreatingShare && <p className="share-modal__share-status" role="status">Creating your read-only snapshot link…</p>}
+            {shareError && (
+              <div className="share-modal__share-error" role="alert">
+                <span>{shareError}</span>
+                <button type="button" onClick={() => { void createShareLink().catch(() => undefined); }}>Try again</button>
+              </div>
+            )}
           </section>
 
-          {/* Copy link input */}
           <section className="share-modal__section">
-            <h4 className="share-modal__section-title">
-              Copy Link
-            </h4>
+            <h4 className="share-modal__section-title">Copy Link</h4>
             <div className="share-modal__link-control">
               <div className="share-modal__link-icon-wrap">
                 <Link className="share-modal__link-icon" />
@@ -161,10 +263,14 @@ export default function ShareModal({
                 className="share-modal__link-input"
                 readOnly
                 type="text"
-                value="https://halalpath.com/i/osk-8xj9"
+                value={shareUrl}
+                placeholder={isCreatingShare ? 'Preparing your share link…' : 'Share link will appear here'}
+                aria-label="Share link"
               />
               <button
+                type="button"
                 onClick={handleCopyLink}
+                disabled={!shareUrl}
                 className={`share-modal__copy-button ${copied ? 'share-modal__copy-button--copied' : 'share-modal__copy-button--ready'}`}
               >
                 {copied ? (
@@ -178,28 +284,9 @@ export default function ShareModal({
             </div>
           </section>
 
-          {/* Collaboration setting box */}
-          <section className="share-modal__collaboration">
-            <div className="share-modal__collaboration-copy">
-              <div className="share-modal__collaboration-title">
-                <Users className="share-modal__users-icon" /> Allow others to edit
-              </div>
-              <p className="share-modal__collaboration-description">
-                Anyone with link can modify schedule
-              </p>
-            </div>
-
-            {/* Custom switch */}
-            <label className="share-modal__switch">
-              <input
-                type="checkbox"
-                checked={allowEdit}
-                onChange={() => setAllowEdit(!allowEdit)}
-                className="share-modal__switch-input"
-              />
-              <div className="share-modal__switch-track"></div>
-            </label>
-          </section>
+          <p className="share-modal__share-note">
+            Anyone with the link can view this read-only itinerary and its planned and spent budget summary. Individual expenses are not shared.
+          </p>
         </div>
       </div>
     </div>
