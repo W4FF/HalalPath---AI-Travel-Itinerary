@@ -298,13 +298,13 @@ export default function Itinerary({
     if (mapWaypoints.length > 0) params.set('waypoints', mapWaypoints.join('|'));
     return `https://www.google.com/maps/dir/?${params.toString()}`;
   })();
-  const itineraryMapUrl = hasDayRoute && mapRouteOrigin && mapRouteDestination
+  const itineraryMapUrl = mapLiveLocation
+    ? `https://maps.google.com/maps?q=${encodeURIComponent(mapLiveLocation)}&z=16&output=embed`
+    : hasDayRoute && mapRouteOrigin && mapRouteDestination
     ? `https://maps.google.com/maps?saddr=${encodeURIComponent(mapRouteOrigin)}&daddr=${encodeURIComponent(
       [...mapWaypoints, mapRouteDestination].join(' to:'),
     )}&dirflg=w&output=embed`
-    : mapLiveLocation
-      ? `https://maps.google.com/maps?q=${encodeURIComponent(mapLiveLocation)}&z=16&output=embed`
-      : `https://maps.google.com/maps?q=${encodeURIComponent(mapSearchLocation)}&z=12&output=embed`;
+    : `https://maps.google.com/maps?q=${encodeURIComponent(mapSearchLocation)}&z=12&output=embed`;
   const dayMapKey = `${selectedDay}:${mapLiveLocation ?? ''}:${hasDayRoute}:${itineraryMapUrl}:${mapStops
     .map(({ activity, location }) => `${activity.id}:${activity.timeRange}:${location}`)
     .join('|')}`;
