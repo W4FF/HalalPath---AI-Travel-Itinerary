@@ -840,6 +840,20 @@ export default function App() {
     );
   }
 
+  const handleSkipTripSetup = () => {
+    if (!authUser) return;
+    try {
+      window.localStorage.setItem(`halalpath:${authUser.id}:trip-setup-complete`, JSON.stringify(true));
+    } catch (error) {
+      logError('Failed to skip trip setup', error, 'App.handleSkipTripSetup');
+      triggerNotification('Trip setup could not be skipped. Please try again.');
+      return;
+    }
+
+    setTripToReplace(null);
+    setTripSetupComplete(true);
+  };
+
   if (!authUser || new URLSearchParams(window.location.search).has('reset')) {
     return <AuthScreen onAuthenticated={setAuthUser} />;
   }
@@ -860,6 +874,7 @@ export default function App() {
         initialStartDate={tripStartDate}
         initialEndDate={tripEndDate}
         hasExistingItinerary={tripToReplace !== null}
+        onSkip={handleSkipTripSetup}
         onFinish={handleFinishTripSetup}
       />
     );

@@ -14,6 +14,7 @@ interface TripSetupProps {
   initialStartDate: string;
   initialEndDate: string;
   hasExistingItinerary: boolean;
+  onSkip: () => void;
   onFinish: (
     activities: Activity[],
     savePreviousTrip: boolean,
@@ -56,6 +57,7 @@ export default function TripSetup({
   initialStartDate,
   initialEndDate,
   hasExistingItinerary,
+  onSkip,
   onFinish,
 }: TripSetupProps) {
   const [screen, setScreen] = useState<'destination' | 'choice' | 'ai'>('destination');
@@ -350,6 +352,14 @@ export default function TripSetup({
 
         {screen === 'destination' && (
           <>
+            <button
+              className="trip-setup__skip"
+              type="button"
+              onClick={onSkip}
+              disabled={isSaving}
+            >
+              Skip
+            </button>
             <div className="trip-setup__intro">
               <p className="trip-setup__eyebrow">Let’s plan your Japan trip</p>
               <h1 id="trip-setup-title">Where to?</h1>

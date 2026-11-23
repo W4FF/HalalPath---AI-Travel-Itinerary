@@ -57,6 +57,10 @@
   @apply text-right text-[10px] font-bold text-slate-400;
 }
 
+.trip-setup__skip {
+  @apply mt-4 ml-auto block text-xs font-bold text-slate-500 underline decoration-slate-300 underline-offset-4 transition hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50;
+}
+
 .trip-setup__intro {
   @apply py-6;
 }
