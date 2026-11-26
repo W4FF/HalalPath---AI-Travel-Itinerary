@@ -882,7 +882,13 @@ export default function App() {
 
   // Render subscreen overlays if active
   if (subScreen === 'prayer-times') {
-    return <PrayerSchedule onBack={() => setSubScreen(null)} />;
+    return (
+      <PrayerSchedule
+        tripDestination={tripDestination}
+        itinerary={itinerary}
+        onBack={() => setSubScreen(null)}
+      />
+    );
   }
 
   if (subScreen === 'budget-analysis') {
