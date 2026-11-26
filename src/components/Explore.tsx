@@ -34,6 +34,135 @@ const priceLevelEstimates: Record<number, { label: string; minimum: number; maxi
   4: { label: 'Very expensive', minimum: 8000, maximum: 20000 },
 };
 
+const CURATED_OFFLINE_PLACES: Place[] = [
+  {
+    id: 'curated-1',
+    name: 'Naritaya Halal Ramen',
+    category: 'Restaurant',
+    halalStatus: 'mentioned',
+    city: 'Tokyo',
+    locationName: 'Asakusa, Tokyo',
+    tags: ['Halal Certified', 'Ramen', 'Asakusa'],
+    imageUrl: '',
+    description: 'Popular 100% Halal certified chicken ramen in Asakusa near Sensoji Temple.',
+    detailedDescription: 'Popular 100% Halal certified chicken ramen in Asakusa near Sensoji Temple.',
+    estimatedCost: { adult: '¥1,000 - ¥2,000', student: '¥1,000', child: '¥800' },
+    openingHours: '11:00 AM - 10:00 PM',
+    lastEntry: '09:30 PM',
+    latitude: 35.7148,
+    longitude: 139.7967,
+    googleMapsUri: 'https://maps.google.com/?q=Naritaya+Halal+Ramen+Tokyo',
+  },
+  {
+    id: 'curated-2',
+    name: 'Tokyo Camii & Turkish Culture Center',
+    category: 'Mosque',
+    halalStatus: 'mentioned',
+    city: 'Tokyo',
+    locationName: 'Yoyogi-Uehara, Tokyo',
+    tags: ['Mosque', 'Halal Market', 'Tokyo'],
+    imageUrl: '',
+    description: 'The largest Ottoman-style mosque in Japan with a Halal supermarket on the 1st floor.',
+    detailedDescription: 'The largest Ottoman-style mosque in Japan with a Halal supermarket on the 1st floor.',
+    estimatedCost: { adult: 'Free', student: 'Free', child: 'Free' },
+    openingHours: '10:00 AM - 6:00 PM',
+    lastEntry: '05:30 PM',
+    latitude: 35.6683,
+    longitude: 139.6781,
+    googleMapsUri: 'https://maps.google.com/?q=Tokyo+Camii',
+  },
+  {
+    id: 'curated-3',
+    name: 'Senso-ji Temple and Asakusa',
+    category: 'Landmark',
+    halalStatus: 'mentioned',
+    city: 'Tokyo',
+    locationName: 'Asakusa, Tokyo',
+    tags: ['Landmark', 'Culture', 'Asakusa'],
+    imageUrl: '',
+    description: 'Tokyo’s oldest Buddhist temple surrounded by vibrant Nakamise shopping street with halal street snacks.',
+    detailedDescription: 'Tokyo’s oldest Buddhist temple surrounded by vibrant Nakamise shopping street with halal street snacks.',
+    estimatedCost: { adult: 'Free Grounds', student: 'Free', child: 'Free' },
+    openingHours: '6:00 AM - 5:00 PM',
+    lastEntry: '04:30 PM',
+    latitude: 35.7148,
+    longitude: 139.7967,
+    googleMapsUri: 'https://maps.google.com/?q=Senso-ji+Temple',
+  },
+  {
+    id: 'curated-4',
+    name: 'Matsuri Halal Restaurant Osaka',
+    category: 'Restaurant',
+    halalStatus: 'mentioned',
+    city: 'Osaka',
+    locationName: 'Noda, Osaka',
+    tags: ['Halal Certified', 'Takoyaki', 'Osaka'],
+    imageUrl: '',
+    description: 'Certified Halal Takoyaki, Okonomiyaki, and Ramen experience near Osaka Station.',
+    detailedDescription: 'Certified Halal Takoyaki, Okonomiyaki, and Ramen experience near Osaka Station.',
+    estimatedCost: { adult: '¥1,500 - ¥3,000', student: '¥1,500', child: '¥1,000' },
+    openingHours: '11:30 AM - 9:30 PM',
+    lastEntry: '09:00 PM',
+    latitude: 34.6937,
+    longitude: 135.4831,
+    googleMapsUri: 'https://maps.google.com/?q=Matsuri+Halal+Restaurant+Osaka',
+  },
+  {
+    id: 'curated-5',
+    name: 'Osaka Castle Park',
+    category: 'Landmark',
+    halalStatus: 'mentioned',
+    city: 'Osaka',
+    locationName: 'Chuo Ward, Osaka',
+    tags: ['Landmark', 'Samurai', 'Osaka'],
+    imageUrl: '',
+    description: 'Historic samurai castle surrounded by expansive gardens and cherry blossom trees.',
+    detailedDescription: 'Historic samurai castle surrounded by expansive gardens and cherry blossom trees.',
+    estimatedCost: { adult: '¥600 Tower', student: 'Free Grounds', child: 'Free' },
+    openingHours: '9:00 AM - 5:00 PM',
+    lastEntry: '04:30 PM',
+    latitude: 34.6873,
+    longitude: 135.5262,
+    googleMapsUri: 'https://maps.google.com/?q=Osaka+Castle',
+  },
+  {
+    id: 'curated-6',
+    name: 'Ayam-YA Halal Ramen Kyoto',
+    category: 'Restaurant',
+    halalStatus: 'mentioned',
+    city: 'Kyoto',
+    locationName: 'Kyoto Station, Kyoto',
+    tags: ['Halal Certified', 'Ramen', 'Kyoto'],
+    imageUrl: '',
+    description: 'Famous rich Halal Tori Paitan (chicken broth) ramen near Kyoto Station.',
+    detailedDescription: 'Famous rich Halal Tori Paitan (chicken broth) ramen near Kyoto Station.',
+    estimatedCost: { adult: '¥1,200 - ¥2,200', student: '¥1,200', child: '¥800' },
+    openingHours: '11:30 AM - 9:30 PM',
+    lastEntry: '09:00 PM',
+    latitude: 34.9858,
+    longitude: 135.7583,
+    googleMapsUri: 'https://maps.google.com/?q=Ayam-YA+Halal+Ramen+Kyoto',
+  },
+  {
+    id: 'curated-7',
+    name: 'Fushimi Inari Taisha',
+    category: 'Landmark',
+    halalStatus: 'mentioned',
+    city: 'Kyoto',
+    locationName: 'Fushimi Ward, Kyoto',
+    tags: ['Landmark', 'Shrine', 'Kyoto'],
+    imageUrl: '',
+    description: 'Iconic mountain shrine with thousands of vermilion torii gates.',
+    detailedDescription: 'Iconic mountain shrine with thousands of vermilion torii gates.',
+    estimatedCost: { adult: 'Free', student: 'Free', child: 'Free' },
+    openingHours: 'Open 24 hours',
+    lastEntry: '24 hours',
+    latitude: 34.9671,
+    longitude: 135.7727,
+    googleMapsUri: 'https://maps.google.com/?q=Fushimi+Inari+Taisha',
+  },
+];
+
 const googlePriceLevelValues: Record<NonNullable<GooglePlace['priceLevel']>, number> = {
   PRICE_LEVEL_FREE: 0,
   PRICE_LEVEL_INEXPENSIVE: 1,
@@ -324,7 +453,13 @@ export default function Explore({
         })
         .catch((error: unknown) => {
           if (isCurrentRequest && !(error instanceof DOMException && error.name === 'AbortError')) {
-            setPlacesError(error instanceof Error ? error.message : 'Unable to load places from Google Places.');
+            const msg = error instanceof Error ? error.message : '';
+            const isJsonError = msg.includes('Unexpected token') || msg.includes('JSON');
+            setPlacesError(
+              isJsonError
+                ? 'Live place search requires backend server connection. Set your Server URL in Profile Settings to search live Google Places.'
+                : msg || 'Unable to load places from Google Places.'
+            );
             setApiPlaces([]);
           }
         })
@@ -340,10 +475,15 @@ export default function Explore({
     };
   }, [searchLocation, searchQuery, selectedCategory]);
 
-  const filteredPlaces = apiPlaces.filter((place) => {
+  const placesToDisplay = apiPlaces.length > 0 ? apiPlaces : CURATED_OFFLINE_PLACES;
+
+  const filteredPlaces = placesToDisplay.filter((place) => {
     const matchesCategory =
       selectedCategory === 'All' || place.category === selectedCategory;
-    return matchesCategory;
+    const matchesSearch = !searchQuery.trim()
+      || place.name.toLowerCase().includes(searchQuery.toLowerCase())
+      || place.locationName.toLowerCase().includes(searchQuery.toLowerCase());
+    return matchesCategory && matchesSearch;
   });
 
   const handleAddAction = (place: Place) => {
