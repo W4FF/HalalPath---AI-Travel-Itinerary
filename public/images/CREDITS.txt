@@ -1,0 +1,19 @@
+Images bundled from Wikimedia Commons:
+
+kyoto-arashiyama-bamboo.jpg
+  Photographer: Basile Morin
+  Source: https://commons.wikimedia.org/wiki/File:Bamboo_Forest,_Arashiyama,_Kyoto,_Japan.jpg
+  License: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+
+tokyo-camii.jpg
+  Photographer: Abasaa
+  Source: https://commons.wikimedia.org/wiki/File:Tokyo_Camii_02.JPG
+  License: Public domain
+
+japanese-meal.jpg
+  Photographer: David Pursehouse
+  Source: https://commons.wikimedia.org/wiki/File:Japanese_meal_(1935882127).jpg
+  License: CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)
+
+The restaurant fallback image is illustrative only, is not a photo of the listed
+venue, and does not indicate that a venue is halal.

@@ -5,7 +5,36 @@
 }
 
 .dashboard__intro {
-  @apply flex flex-col gap-1;
+  @apply relative flex min-h-56 flex-col justify-end gap-1 overflow-hidden rounded-3xl bg-slate-900 p-6 sm:min-h-64 sm:p-8;
+}
+
+.dashboard__intro::after {
+  content: "";
+  @apply absolute inset-0 bg-linear-to-t from-slate-950/85 via-slate-950/25 to-slate-950/10;
+}
+
+.dashboard__intro-image {
+  @apply absolute inset-0 h-full w-full object-cover;
+}
+
+.dashboard__intro-content {
+  @apply relative z-10 flex flex-col gap-1;
+}
+
+.dashboard__intro .dashboard__greeting {
+  @apply text-amber-100;
+}
+
+.dashboard__intro .dashboard__name {
+  @apply text-white;
+}
+
+.dashboard__intro .dashboard__location {
+  @apply text-white/85;
+}
+
+.dashboard__intro-credit {
+  @apply absolute right-3 top-3 z-10 rounded-full bg-slate-950/45 px-2.5 py-1.5 text-[9px] font-medium text-white/90 backdrop-blur-sm underline underline-offset-2;
 }
 
 .dashboard__greeting {

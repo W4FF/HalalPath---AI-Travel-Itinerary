@@ -100,15 +100,31 @@ export default function Dashboard({
     <div className="dashboard">
       {/* Header Context */}
       <section className="dashboard__intro">
-        <span className="dashboard__greeting">
-          Assalamu Alaikum
-        </span>
-        <h2 className="dashboard__name">
-          {userName}
-        </h2>
-        <p className="dashboard__location">
-          {destinationLabel} · {tripDayCount} {tripDayCount === 1 ? 'day' : 'days'} · {formatTripDate(tripStartDate)} – {formatTripDate(tripEndDate)}
-        </p>
+        <img
+          className="dashboard__intro-image"
+          src="/images/kyoto-arashiyama-bamboo.jpg"
+          alt=""
+          fetchPriority="high"
+        />
+        <div className="dashboard__intro-content">
+          <span className="dashboard__greeting">
+            Assalamu Alaikum
+          </span>
+          <h2 className="dashboard__name">
+            {userName}
+          </h2>
+          <p className="dashboard__location">
+            {destinationLabel} · {tripDayCount} {tripDayCount === 1 ? 'day' : 'days'} · {formatTripDate(tripStartDate)} – {formatTripDate(tripEndDate)}
+          </p>
+        </div>
+        <a
+          className="dashboard__intro-credit"
+          href="https://commons.wikimedia.org/wiki/File:Bamboo_Forest,_Arashiyama,_Kyoto,_Japan.jpg"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Photo: Basile Morin · CC BY-SA 4.0
+        </a>
       </section>
 
       {/* Bento Highlights */}

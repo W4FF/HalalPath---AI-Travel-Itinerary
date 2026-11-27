@@ -19,6 +19,32 @@ const categoryQueries = {
   Entertainment: 'entertainment',
 } as const;
 
+const fallbackPlacePhotos: Partial<Record<Place['category'], {
+  src: string;
+  description: string;
+  credit: string;
+  source: string;
+}>> = {
+  Landmark: {
+    src: '/images/kyoto-arashiyama-bamboo.jpg',
+    description: 'Bamboo forest in Arashiyama, Kyoto',
+    credit: 'Basile Morin · CC BY-SA 4.0',
+    source: 'https://commons.wikimedia.org/wiki/File:Bamboo_Forest,_Arashiyama,_Kyoto,_Japan.jpg',
+  },
+  Restaurant: {
+    src: '/images/japanese-meal.jpg',
+    description: 'Illustrative Japanese meal, not a photo of this venue',
+    credit: 'David Pursehouse · CC BY 2.0',
+    source: 'https://commons.wikimedia.org/wiki/File:Japanese_meal_(1935882127).jpg',
+  },
+  Mosque: {
+    src: '/images/tokyo-camii.jpg',
+    description: 'Tokyo Camii mosque',
+    credit: 'Abasaa · Public domain',
+    source: 'https://commons.wikimedia.org/wiki/File:Tokyo_Camii_02.JPG',
+  },
+};
+
 interface PriceRange {
   minimum: string;
   maximum: string;
@@ -811,6 +837,7 @@ export default function Explore({
             {/* Castle card - first (span-2 in desktop grid) */}
             {filteredPlaces.map((place, index) => {
               const isFirst = index === 0 && selectedCategory === 'All';
+              const fallbackPhoto = fallbackPlacePhotos[place.category];
               return (
                 <div
                   key={place.id}
@@ -825,6 +852,14 @@ export default function Explore({
                         src={place.imageUrl}
                         alt={place.name}
                         className="explore__place-card-image"
+                        loading="lazy"
+                      />
+                    ) : fallbackPhoto ? (
+                      <img
+                        src={fallbackPhoto.src}
+                        alt={fallbackPhoto.description}
+                        className="explore__place-card-image"
+                        loading="lazy"
                       />
                     ) : (
                       <div className="explore__place-card-placeholder" aria-hidden="true" />
@@ -848,6 +883,16 @@ export default function Explore({
                           </React.Fragment>
                         ))}
                       </span>
+                    ) : fallbackPhoto ? (
+                      <a
+                        className="explore__photo-attribution"
+                        href={fallbackPhoto.source}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        Illustrative photo · {fallbackPhoto.credit}
+                      </a>
                     ) : null}
                     <div className="explore__place-card-caption">
                       <div className="explore__place-card-badges">

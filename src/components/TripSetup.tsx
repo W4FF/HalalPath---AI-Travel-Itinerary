@@ -365,6 +365,23 @@ export default function TripSetup({
               <h1 id="trip-setup-title">Where to?</h1>
               <p>Pick one or more places and dates. We’ll help you plan the route.</p>
             </div>
+            <figure className="trip-setup__photo">
+              <img
+                src="/images/tokyo-camii.jpg"
+                alt="Tokyo Camii mosque"
+                loading="eager"
+              />
+              <figcaption>
+                <span>Tokyo Camii</span>
+                <a
+                  href="https://commons.wikimedia.org/wiki/File:Tokyo_Camii_02.JPG"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Photo: Abasaa · Public domain
+                </a>
+              </figcaption>
+            </figure>
 
             <form className="trip-setup__form" onSubmit={handleSaveTrip}>
               <div className="trip-setup__field">

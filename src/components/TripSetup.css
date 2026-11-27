@@ -77,6 +77,31 @@
   @apply mt-2 text-sm leading-relaxed text-slate-500;
 }
 
+.trip-setup__photo {
+  @apply relative mb-5 h-40 overflow-hidden rounded-2xl bg-slate-100 sm:h-52;
+}
+
+.trip-setup__photo::after {
+  content: "";
+  @apply absolute inset-0 bg-linear-to-t from-slate-950/75 via-transparent to-transparent;
+}
+
+.trip-setup__photo img {
+  @apply h-full w-full object-cover;
+}
+
+.trip-setup__photo figcaption {
+  @apply absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-end justify-between gap-2 text-white;
+}
+
+.trip-setup__photo figcaption span {
+  @apply text-sm font-bold;
+}
+
+.trip-setup__photo figcaption a {
+  @apply text-[9px] font-medium text-white/90 underline underline-offset-2;
+}
+
 .trip-setup__form {
   @apply flex flex-col gap-5;
 }
