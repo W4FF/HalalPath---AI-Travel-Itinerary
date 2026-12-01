@@ -1,6 +1,7 @@
 export interface Place {
   id: string;
   name: string;
+  japaneseName?: string;
   category: 'Landmark' | 'Restaurant' | 'Mosque' | 'Entertainment' | 'District';
   tags: string[];
   locationName: string;

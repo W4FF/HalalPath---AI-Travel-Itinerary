@@ -3,6 +3,8 @@ import './PrayerSchedule.css';
 import { ArrowLeft, Navigation, Compass, BellRing, Bell, Check, Info, RefreshCw, LocateFixed, LoaderCircle } from 'lucide-react';
 import { formatJapanDate, formatJapanTime, getJapanDateKey, getNextPrayer, type PrayerTime } from '../utils/prayerTime';
 import { api, type GooglePlace } from '../utils/apiService';
+import { getPrayerCity } from '../utils/itineraryScheduling';
+import type { Activity } from '../types';
 
 interface Coordinates {
   latitude: number;
@@ -28,11 +30,14 @@ function hasPlaceCoordinates(
 }
 
 interface PrayerScheduleProps {
+  tripDestination?: string;
+  itinerary?: Activity[];
   onBack: () => void;
 }
 
-export default function PrayerSchedule({ onBack }: PrayerScheduleProps) {
-  const [city, setCity] = useState<'Osaka' | 'Tokyo'>('Osaka');
+export default function PrayerSchedule({ tripDestination = '', itinerary = [], onBack }: PrayerScheduleProps) {
+  const initialCity = getPrayerCity(tripDestination, itinerary) || 'Tokyo';
+  const [city, setCity] = useState<string>(initialCity);
   const [now, setNow] = useState(() => new Date());
   const [isAzanEnabled, setIsAzanEnabled] = useState(true);
   const [showNotification, setShowNotification] = useState(false);
@@ -243,18 +248,16 @@ export default function PrayerSchedule({ onBack }: PrayerScheduleProps) {
             
             {/* Live City Selector Switch */}
             <div className="prayer-schedule__city-switch">
-              <button
-                onClick={() => setCity('Osaka')}
-                className={`prayer-schedule__city-button ${city === 'Osaka' ? 'prayer-schedule__city-button--active' : ''}`}
-              >
-                Osaka
-              </button>
-              <button
-                onClick={() => setCity('Tokyo')}
-                className={`prayer-schedule__city-button ${city === 'Tokyo' ? 'prayer-schedule__city-button--active' : ''}`}
-              >
-                Tokyo
-              </button>
+              {['Tokyo', 'Osaka', 'Kyoto', 'Sapporo', 'Hiroshima', 'Fukuoka'].map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setCity(c)}
+                  className={`prayer-schedule__city-button ${city === c ? 'prayer-schedule__city-button--active' : ''}`}
+                >
+                  {c}
+                </button>
+              ))}
             </div>
           </div>
 

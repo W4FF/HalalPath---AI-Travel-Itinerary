@@ -1,10 +1,81 @@
 import React, { useState, useEffect } from 'react';
 import './Dashboard.css';
-import { Clock, Wallet, Utensils, MapPin, Bell, Menu, Navigation } from 'lucide-react';
+import { Clock, Wallet, Utensils, MapPin, Navigation, Calendar, Sparkles, ExternalLink, Plus, Check, AlertTriangle, Flame } from 'lucide-react';
 import { formatJapanDate, formatJapanTime, formatPrayerTime, getJapanDateKey, getNextPrayer, type PrayerTime } from '../utils/prayerTime';
 import { formatTripDate } from '../utils/itineraryDate';
 import { getDashboardActivity } from '../utils/dashboardActivity';
+import { getPrayerCity } from '../utils/itineraryScheduling';
 import type { Activity } from '../types';
+
+export interface JapanEvent {
+  id: string;
+  title: string;
+  japaneseTitle: string;
+  category: 'Festival' | 'Halal Food' | 'Illumination' | 'Culture';
+  location: string;
+  city: string;
+  dateRange: string;
+  description: string;
+  isFree: boolean;
+}
+
+const JAPAN_EVENTS: JapanEvent[] = [
+  {
+    id: 'event-1',
+    title: 'Asakusa Tori-no-Ichi Fair & Lightup',
+    japaneseTitle: '浅草 酉の市',
+    category: 'Festival',
+    location: 'Otori Shrine, Asakusa',
+    city: 'Tokyo',
+    dateRange: 'Nov 15 – Dec 10, 2026',
+    description: 'Traditional end-of-year market selling decorative lucky bamboo rakes with festive food stalls.',
+    isFree: true,
+  },
+  {
+    id: 'event-2',
+    title: 'Japan Halal Expo & Food Culture Summit',
+    japaneseTitle: '日本ハラールエキスポ',
+    category: 'Halal Food',
+    location: 'Tokyo Big Sight, Odaiba',
+    city: 'Tokyo',
+    dateRange: 'Dec 02 – Dec 04, 2026',
+    description: 'Japan’s premier showcase of certified Halal dining, Muslim-friendly products, and culinary stalls.',
+    isFree: false,
+  },
+  {
+    id: 'event-3',
+    title: 'Rikugien Garden Autumn Lightup',
+    japaneseTitle: '六義園 ライトアップ',
+    category: 'Illumination',
+    location: 'Bunkyo Ward',
+    city: 'Tokyo',
+    dateRange: 'Nov 22 – Dec 18, 2026',
+    description: 'Breathtaking evening illuminations reflecting off the historic pond in one of Tokyo’s finest landscape gardens.',
+    isFree: false,
+  },
+  {
+    id: 'event-4',
+    title: 'Kyoto Arashiyama Hanatouro Light Pass',
+    japaneseTitle: '嵐山 花灯路',
+    category: 'Culture',
+    location: 'Arashiyama Bamboo Grove',
+    city: 'Kyoto',
+    dateRange: 'Dec 10 – Dec 22, 2026',
+    description: 'Thousands of traditional paper lanterns illuminate the famous bamboo forest walkways and Togetsukyo Bridge.',
+    isFree: true,
+  },
+  {
+    id: 'event-5',
+    title: 'Osaka Castle Winter Illumination Festival',
+    japaneseTitle: '大阪城 イルミナージュ',
+    category: 'Festival',
+    location: 'Osaka Castle Park',
+    city: 'Osaka',
+    dateRange: 'Dec 01 – Jan 15, 2027',
+    description: 'Vibrant historical light installations mapping Osaka Castle samurai heritage with outdoor food court.',
+    isFree: false,
+  },
+];
 
 interface DashboardProps {
   userName: string;
@@ -35,6 +106,9 @@ export default function Dashboard({
 }: DashboardProps) {
   const [now, setNow] = useState(() => new Date());
   const [prayerTimes, setPrayerTimes] = useState<PrayerTime[]>([]);
+  const [selectedEventCategory, setSelectedEventCategory] = useState<'All' | 'Festival' | 'Halal Food' | 'Illumination' | 'Culture'>('All');
+  const [addedEventIds, setAddedEventIds] = useState<Set<string>>(new Set());
+
   const nextPrayer = getNextPrayer(prayerTimes, now);
   const nextPrayerTime = formatPrayerTime(nextPrayer?.time ?? '');
   const japanDateKey = getJapanDateKey(now);
@@ -57,12 +131,14 @@ export default function Dashboard({
     return () => clearInterval(interval);
   }, []);
 
+  const prayerCity = getPrayerCity(destinationLabel, itinerary) || 'Tokyo';
+
   useEffect(() => {
     const controller = new AbortController();
-    async function fetchTokyoPrayerTimes() {
+    async function fetchPrayerTimes() {
       try {
         const response = await fetch(
-          'https://api.aladhan.com/v1/timingsByCity?city=Tokyo&country=Japan&method=2',
+          `https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(prayerCity)}&country=Japan&method=2`,
           { signal: controller.signal },
         );
         if (!response.ok) throw new Error('Prayer times API request failed');
@@ -81,20 +157,58 @@ export default function Dashboard({
         ]);
       } catch (error) {
         if (!controller.signal.aborted) {
-          console.error('Error fetching Tokyo prayer times:', error);
+          console.error(`Error fetching ${prayerCity} prayer times:`, error);
           setPrayerTimes([]);
         }
       }
     }
 
-    fetchTokyoPrayerTimes();
+    fetchPrayerTimes();
     return () => controller.abort();
-  }, [japanDateKey]);
+  }, [japanDateKey, prayerCity]);
 
+  // --- Dynamic Budget Calculations ---
   const budgetRemaining = budgetTotal - budgetSpent;
   const budgetPercent = budgetTotal > 0
     ? Math.min(100, Math.round((budgetSpent / budgetTotal) * 100))
     : budgetSpent > 0 ? 100 : 0;
+
+  const isBudgetOver = budgetRemaining < 0;
+  const isBudgetDanger = budgetPercent >= 90;
+  const isBudgetWarning = budgetPercent >= 70 && budgetPercent < 90;
+
+  const progressColorClass = isBudgetOver || isBudgetDanger
+    ? 'dashboard__progress-value--danger'
+    : isBudgetWarning
+      ? 'dashboard__progress-value--warning'
+      : 'dashboard__progress-value--normal';
+
+  const statusBadgeClass = isBudgetOver || isBudgetDanger
+    ? 'dashboard__budget-status--danger'
+    : isBudgetWarning
+      ? 'dashboard__budget-status--warning'
+      : 'dashboard__budget-status--normal';
+
+  const budgetStatusText = isBudgetOver
+    ? '⚠️ OVER BUDGET'
+    : isBudgetDanger
+      ? '🚨 90% REACHED'
+      : isBudgetWarning
+        ? '⚡ 70% USED'
+        : 'JAPAN';
+
+  const filteredEvents = JAPAN_EVENTS.filter((ev) =>
+    selectedEventCategory === 'All' || ev.category === selectedEventCategory
+  );
+
+  const toggleAddEvent = (eventId: string) => {
+    setAddedEventIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(eventId)) next.delete(eventId);
+      else next.add(eventId);
+      return next;
+    });
+  };
 
   return (
     <div className="dashboard">
@@ -168,12 +282,12 @@ export default function Dashboard({
 
             <div className="dashboard__mosque-location">
               <MapPin className="dashboard__location-icon" />
-              Tokyo Camii Mosque
+              {prayerCity === 'Tokyo' ? 'Tokyo Camii Mosque' : `${prayerCity} Prayer Times`}
             </div>
           </div>
         </article>
 
-        {/* Budget Progress Card */}
+        {/* Budget Progress Card with Dynamic Color Alerts */}
         <article
           onClick={onOpenBudgetAnalysis}
           className="dashboard__card"
@@ -185,7 +299,9 @@ export default function Dashboard({
                 Trip Budget
               </h3>
             </div>
-            <span className="dashboard__budget-status">Japan</span>
+            <span className={statusBadgeClass}>
+              {budgetStatusText}
+            </span>
           </div>
 
           <div className="dashboard__budget-details">
@@ -194,20 +310,20 @@ export default function Dashboard({
               <span className="dashboard__budget-subtitle">/ ¥{budgetTotal.toLocaleString()} spent</span>
             </div>
 
-            {/* Progress Bar */}
+            {/* Dynamic Progress Bar Color */}
             <div className="dashboard__progress-track">
               <div
-                className="dashboard__progress-value"
+                className={progressColorClass}
                 style={{ width: `${budgetPercent}%` }}
               ></div>
             </div>
 
             <div
-              className={`dashboard__budget-summary ${budgetRemaining < 0 ? 'dashboard__budget-summary--over' : ''}`}
-              role={budgetRemaining < 0 ? 'alert' : undefined}
+              className={`dashboard__budget-summary ${isBudgetOver || isBudgetDanger ? 'dashboard__budget-summary--over' : ''}`}
+              role={isBudgetOver ? 'alert' : undefined}
             >
-              <span>{budgetRemaining < 0
-                ? `Over by ¥${Math.abs(budgetRemaining).toLocaleString()}`
+              <span>{isBudgetOver
+                ? `Over budget by ¥${Math.abs(budgetRemaining).toLocaleString()}`
                 : `¥${budgetRemaining.toLocaleString()} remaining`}</span>
               <span>{budgetPercent}% used</span>
             </div>
@@ -271,6 +387,87 @@ export default function Dashboard({
           </div>
         </div>
       </article>
+
+      {/* JAPAN EVENTS & CULTURAL HAPPENINGS SECTION */}
+      <section className="dashboard__events-section">
+        <header className="dashboard__events-header">
+          <div className="dashboard__events-title-wrap">
+            <span className="dashboard__events-eyebrow">
+              <Flame className="w-3.5 h-3.5 inline mr-1" /> What’s On in Japan
+            </span>
+            <h3 className="dashboard__events-title">
+              Seasonal Events & Cultural Festivals
+            </h3>
+          </div>
+
+          {/* Category Filter Bar */}
+          <div className="dashboard__events-filter-bar">
+            {(['All', 'Festival', 'Halal Food', 'Illumination', 'Culture'] as const).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedEventCategory(cat)}
+                className={`dashboard__events-filter-btn ${selectedEventCategory === cat ? 'dashboard__events-filter-btn--active' : ''}`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        </header>
+
+        <div className="dashboard__events-grid">
+          {filteredEvents.map((event) => {
+            const isAdded = addedEventIds.has(event.id);
+            return (
+              <article key={event.id} className="dashboard__event-card">
+                <div>
+                  <div className="dashboard__event-top">
+                    <span className={`dashboard__event-tag ${event.isFree ? 'dashboard__event-tag--free' : ''}`}>
+                      {event.category} · {event.isFree ? 'Free Admission' : 'Ticketed'}
+                    </span>
+                    <span className="dashboard__event-kanji">{event.japaneseTitle}</span>
+                  </div>
+
+                  <h4 className="dashboard__event-name">{event.title}</h4>
+
+                  <div className="dashboard__event-date-loc">
+                    <span><Calendar className="w-3.5 h-3.5 text-[#d92638] shrink-0" /> {event.dateRange}</span>
+                    <span><MapPin className="w-3.5 h-3.5 text-zinc-400 shrink-0" /> {event.location}, {event.city}</span>
+                  </div>
+
+                  <p className="dashboard__event-desc">{event.description}</p>
+                </div>
+
+                <div className="dashboard__event-footer">
+                  <button
+                    type="button"
+                    onClick={() => toggleAddEvent(event.id)}
+                    className="dashboard__event-add-btn"
+                  >
+                    {isAdded ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" /> Saved to Plans
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-3.5 h-3.5" /> Save to Itinerary
+                      </>
+                    )}
+                  </button>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${event.title} ${event.location}`)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="dashboard__event-map-btn"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-zinc-500" /> View Map
+                  </a>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }
