@@ -9,25 +9,29 @@
 }
 
 .profile-menu__trigger-image {
-  @apply h-7 w-7 rounded-full object-cover;
+  @apply h-7 w-7 rounded-full object-cover ring-2 ring-[#d92638]/20;
 }
 
 .profile-menu__backdrop {
-  @apply fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm;
+  @apply fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-zinc-950/60 backdrop-blur-xs;
   animation: fadeIn 0.18s ease-out forwards;
 }
 
 .profile-menu__dialog {
-  @apply flex max-h-[85vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-slate-100 bg-white p-5 shadow-2xl shadow-slate-900/20;
+  @apply relative w-full max-w-md max-h-[82vh] bg-white rounded-3xl border border-zinc-200/80 shadow-2xl shadow-zinc-950/20 p-5 sm:p-6 flex flex-col overflow-hidden text-zinc-900 mx-auto my-auto;
   animation: scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .profile-menu__dialog-header {
-  @apply flex items-center justify-between border-b border-slate-100 pb-4;
+  @apply flex items-center justify-between border-b border-zinc-100 pb-3.5 bg-white shrink-0;
+}
+
+.profile-menu__dialog-body {
+  @apply flex-1 overflow-y-auto pt-2 pb-1 pr-1 flex flex-col gap-2.5 scrollbar-none;
 }
 
 .profile-menu__close {
-  @apply rounded-full p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800;
+  @apply rounded-xl p-2 text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 active:scale-95;
 }
 
 .profile-menu__close svg {
@@ -35,11 +39,11 @@
 }
 
 .profile-menu__identity {
-  @apply flex items-center gap-3 px-1 py-2;
+  @apply flex items-center gap-3 px-1 py-1;
 }
 
 .profile-menu__avatar {
-  @apply grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-50 text-sm font-black text-emerald-800;
+  @apply grid h-11 w-11 shrink-0 place-items-center rounded-full bg-red-50 border-2 border-red-100 text-base font-black text-[#d92638];
 }
 
 .profile-menu__avatar img {
@@ -51,11 +55,11 @@
 }
 
 .profile-menu__details strong {
-  @apply truncate text-sm font-bold text-slate-800;
+  @apply truncate text-base font-black text-zinc-900;
 }
 
 .profile-menu__details span {
-  @apply truncate text-[11px] text-slate-500;
+  @apply truncate text-xs font-semibold text-zinc-500;
 }
 
 .profile-menu__file-input {
@@ -63,7 +67,7 @@
 }
 
 .profile-menu__trips {
-  @apply flex min-h-0 flex-col gap-3 py-4;
+  @apply flex min-h-0 flex-col gap-3 py-2;
 }
 
 .profile-menu__trips-heading {
@@ -71,27 +75,27 @@
 }
 
 .profile-menu__trips-heading h2 {
-  @apply text-sm font-bold text-slate-800;
+  @apply text-sm font-black text-zinc-900;
 }
 
 .profile-menu__trips-heading p {
-  @apply mt-0.5 text-[11px] text-slate-500;
+  @apply mt-0.5 text-[11px] font-medium text-zinc-500;
 }
 
 .profile-menu__trips-heading > span {
-  @apply grid h-7 min-w-7 place-items-center rounded-full bg-emerald-50 px-2 text-xs font-bold text-emerald-800;
+  @apply grid h-7 min-w-7 place-items-center rounded-full bg-red-50 border border-red-100 px-2 text-xs font-black text-[#d92638];
 }
 
 .profile-menu__empty {
-  @apply rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-500;
+  @apply rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 p-4 text-center text-xs font-semibold text-zinc-500;
 }
 
 .profile-menu__trip-list {
-  @apply flex max-h-60 flex-col gap-2 overflow-y-auto;
+  @apply flex max-h-48 flex-col gap-2 overflow-y-auto pr-1;
 }
 
 .profile-menu__trip {
-  @apply flex items-center gap-2 rounded-2xl border border-slate-100 bg-slate-50 p-2;
+  @apply flex items-center gap-2 rounded-2xl border border-zinc-200/80 bg-zinc-50 p-2;
 }
 
 .profile-menu__trip-open {
@@ -99,19 +103,19 @@
 }
 
 .profile-menu__trip-open strong {
-  @apply truncate text-sm font-bold text-slate-800;
+  @apply truncate text-sm font-bold text-zinc-900;
 }
 
 .profile-menu__trip-open span {
-  @apply inline-flex items-center gap-1.5 text-[10px] text-slate-500;
+  @apply inline-flex items-center gap-1.5 text-[10px] text-zinc-500 font-semibold;
 }
 
 .profile-menu__trip-open svg {
-  @apply h-3 w-3 shrink-0;
+  @apply h-3 w-3 shrink-0 text-[#d92638];
 }
 
 .profile-menu__trip-delete {
-  @apply grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-400 transition hover:bg-red-50 hover:text-red-700;
+  @apply grid h-9 w-9 shrink-0 place-items-center rounded-xl text-zinc-400 transition hover:bg-red-50 hover:text-red-700 active:scale-95;
 }
 
 .profile-menu__trip-delete svg {
@@ -119,23 +123,23 @@
 }
 
 .profile-menu__action {
-  @apply mt-2 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-slate-600 transition hover:bg-slate-50 hover:text-emerald-800 disabled:cursor-wait disabled:opacity-60;
+  @apply flex w-full items-center gap-2.5 rounded-2xl px-4 py-3 text-left text-xs font-extrabold text-zinc-700 transition hover:bg-zinc-50 hover:text-[#d92638] border border-zinc-200/80 bg-white disabled:cursor-wait disabled:opacity-60 active:scale-[0.99] shadow-xs;
 }
 
 .profile-menu__action svg {
-  @apply h-4 w-4;
+  @apply h-4 w-4 text-[#d92638];
 }
 
 .profile-menu__action--remove {
-  @apply mt-0 text-slate-500 hover:text-red-700;
+  @apply text-zinc-500 hover:text-red-700 border-dashed;
 }
 
 .profile-menu__server-box {
-  @apply mx-3 my-2 rounded-xl bg-slate-50 p-3 border border-slate-200;
+  @apply my-1 rounded-2xl bg-zinc-50 p-3.5 border border-zinc-200/80;
 }
 
 .profile-menu__server-label {
-  @apply block mb-1.5 text-[11px] font-semibold text-slate-700;
+  @apply block mb-1.5 text-[11px] font-black text-zinc-800;
 }
 
 .profile-menu__server-controls {
@@ -143,29 +147,29 @@
 }
 
 .profile-menu__server-input {
-  @apply w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600;
+  @apply w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-900 outline-none focus:border-[#d92638] focus:ring-1 focus:ring-[#d92638];
 }
 
 .profile-menu__server-save {
-  @apply shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700 active:bg-emerald-800;
+  @apply shrink-0 rounded-xl bg-[#d92638] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#b81d2e] active:scale-95;
 }
 
 .profile-menu__server-msg {
-  @apply mt-1 text-[10px] font-bold text-emerald-700;
+  @apply mt-1.5 text-[10px] font-bold text-emerald-700;
 }
 
 .profile-menu__server-help {
-  @apply mt-1.5 text-[10px] leading-relaxed text-slate-500;
+  @apply mt-1.5 text-[10px] leading-relaxed text-zinc-500 font-medium;
 }
 
 .profile-menu__error {
-  @apply px-3 py-1 text-[11px] font-medium leading-relaxed text-red-700;
+  @apply px-3.5 py-2 text-[11px] font-semibold leading-relaxed text-red-700 bg-red-50 rounded-xl border border-red-200 my-1;
 }
 
 .profile-menu__sign-out {
-  @apply mt-2 border-t border-slate-100 pt-3 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-slate-600 transition hover:bg-slate-50 hover:text-red-700;
+  @apply mt-2 border-t border-zinc-100 pt-3 flex w-full items-center gap-2.5 rounded-2xl px-4 py-3 text-left text-xs font-extrabold text-zinc-600 transition hover:bg-red-50 hover:text-red-700 active:scale-[0.99];
 }
 
 .profile-menu__sign-out svg {
-  @apply h-4 w-4;
+  @apply h-4 w-4 text-zinc-400;
 }
