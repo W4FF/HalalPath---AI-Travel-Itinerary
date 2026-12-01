@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import './IngredientChecker.css';
-import { AlertTriangle, Camera, CheckCircle2, CircleHelp, ImageUp, Leaf, LoaderCircle, ScanLine, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Camera, CheckCircle2, CircleHelp, ImageUp, Leaf, LoaderCircle, ScanLine, ShieldAlert, Sparkles } from 'lucide-react';
 
 type IngredientStatus = 'halal' | 'shubhah' | 'haram';
 
@@ -12,19 +12,25 @@ interface IngredientResult {
 
 const haramPatterns = [
   /\b(pork|pig|swine|lard|bacon|ham)\b/i,
+  /豚肉|豚|ポーク|ラード|ハム|ベーコン/i,
   /\b(alcohol|ethanol|wine|beer|rum|brandy|vodka|whisky|whiskey|gin|sake|mirin)\b/i,
+  /酒|酒精|清酒|味醂|みりん|アルコール|洋酒|醸造調味料/i,
 ];
 
 const uncertainPatterns = [
   /\b(gelatin|gelatine|e441)\b/i,
+  /ゼラチン|E441/i,
   /\b(e471|mono\s*[- ]?and\s*[- ]?diglycerides|monoglycerides|diglycerides)\b/i,
+  /E471|乳化剤|ショートニング/i,
   /\b(glycerin|glycerine|glycerol|enzymes?|rennet|whey|collagen|animal|meat|chicken|beef|lamb|mutton|tallow)\b/i,
-  /\b(natural flavors?|natural flavours?|flavorings?|flavourings?)\b/i,
+  /肉|牛肉|鶏肉|チキン|ビーフ|コラーゲン|乳清/i,
   /\b(carmine|cochineal|shellac)\b/i,
+  /コチニール|ラック色素/i,
 ];
 
 const plantPatterns = [
   /\b(plant[- ]based|vegetable|fruit|vegan|water|salt|sugar|glucose|fructose|corn|wheat|rice|oats?|soy|soya|beans?|peas?|potato|tomato|onion|garlic|cocoa|cacao|chocolate|herbs?|spices?|starch|pectin|cellulose|olive oil|sunflower oil|palm oil|canola oil|rapeseed oil|coconut oil|citric acid|baking soda|yeast)\b/i,
+  /米|小麦粉|砂糖|塩|大豆|植物油脂|抹茶|澱粉|果汁|茶/i,
 ];
 
 function classifyIngredient(name: string): IngredientResult {
@@ -32,7 +38,7 @@ function classifyIngredient(name: string): IngredientResult {
     return {
       name,
       status: 'haram',
-      explanation: 'This term matches an ingredient commonly considered impermissible, such as pork-derived ingredients or alcohol.',
+      explanation: 'Flagged for impermissible contents such as Pork (豚肉), Lard (ラード), or Alcohol/Mirin (酒/みりん).',
     };
   }
 
@@ -40,7 +46,7 @@ function classifyIngredient(name: string): IngredientResult {
     return {
       name,
       status: 'shubhah',
-      explanation: 'Its source or preparation can vary. Check the manufacturer or look for reliable halal certification.',
+      explanation: 'Source is uncertain (e.g., Gelatin ゼラチン, Shortening ショートニング, or E-471). Verify certification or origin.',
     };
   }
 
@@ -48,21 +54,21 @@ function classifyIngredient(name: string): IngredientResult {
     return {
       name,
       status: 'halal',
-      explanation: 'This appears to be a plant-based or commonly permissible ingredient; processing and other ingredients still matter.',
+      explanation: 'Appears to be plant-based or standard ingredient (Rice 米, Flour 小麦粉, Tea 抹茶).',
     };
   }
 
   return {
     name,
     status: 'shubhah',
-    explanation: 'This checker cannot confirm the source or halal status of this ingredient. Verify it with the manufacturer or a trusted halal authority.',
+    explanation: 'Unrecognized term. Verify with manufacturer or halal scanner guide.',
   };
 }
 
 const statusLabels: Record<IngredientStatus, string> = {
-  halal: 'Likely halal',
-  shubhah: 'Shubhah — check',
-  haram: 'Haram ingredient flagged',
+  halal: 'Likely Halal',
+  shubhah: 'Shubhah — Check Source',
+  haram: 'Haram Ingredient Flagged',
 };
 
 const statusIcons = {
@@ -71,11 +77,39 @@ const statusIcons = {
   haram: ShieldAlert,
 };
 
+interface SamplePreset {
+  title: string;
+  emoji: string;
+  rawText: string;
+}
+
+const SAMPLE_JAPANESE_PRESETS: SamplePreset[] = [
+  {
+    title: 'Instant Ramen Pack',
+    emoji: '🍜',
+    rawText: '小麦粉, 豚肉, ポークエキス, 醤油, アルコール, 食塩',
+  },
+  {
+    title: 'Matcha Green Tea Biscuit',
+    emoji: '🍵',
+    rawText: '小麦粉, 砂糖, 抹茶, 植物油脂, 食塩',
+  },
+  {
+    title: 'Rice Cracker Senbei',
+    emoji: '🍡',
+    rawText: '米, 醤油, 砂糖, 大豆, 植物油脂',
+  },
+  {
+    title: 'Japanese Pastry',
+    emoji: '🍰',
+    rawText: '小麦粉, 砂糖, ゼラチン, ショートニング, 香料',
+  },
+];
+
 export default function IngredientChecker() {
-  const [ingredients, setIngredients] = useState('');
+  const [scannedText, setScannedText] = useState('');
   const [results, setResults] = useState<IngredientResult[] | null>(null);
   const [error, setError] = useState('');
-  const [scanNotice, setScanNotice] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState('');
   const [isScanning, setIsScanning] = useState(false);
@@ -108,7 +142,6 @@ export default function IngredientChecker() {
     }
 
     setError('');
-    setScanNotice('');
     setPhoto(selectedPhoto);
     setResults(null);
     setScanProgress(0);
@@ -118,12 +151,11 @@ export default function IngredientChecker() {
     if (!photo || isScanning) return;
 
     setError('');
-    setScanNotice('');
     setIsScanning(true);
     setScanProgress(0);
     try {
       const { createWorker } = await import('tesseract.js');
-      const worker = await createWorker('eng', 1, {
+      const worker = await createWorker('jpn+eng', 1, {
         logger: (message) => {
           if (message.status === 'recognizing text') {
             setScanProgress(Math.round(message.progress * 100));
@@ -135,42 +167,43 @@ export default function IngredientChecker() {
         const { data } = await worker.recognize(photo);
         const recognizedText = data.text.trim();
         if (!recognizedText) {
-          setError('No text was detected. Try a clearer, well-lit photo of the ingredient label.');
+          setError('No label text detected. Take a clearer, well-lit photo of the Japanese ingredient label.');
           return;
         }
 
-        setIngredients(recognizedText);
-        setResults(null);
-        setScanNotice('Text recognized. Review and edit it to include only the ingredients, then check the list.');
+        setScannedText(recognizedText);
+        analyzeText(recognizedText);
       } finally {
         await worker.terminate();
       }
-    } catch (scanError) {
-      setScanNotice('');
-      setError(scanError instanceof Error
-        ? `Could not scan this photo: ${scanError.message}`
-        : 'Could not scan this photo. Try a clearer image or type the ingredients instead.');
+    } catch {
+      setError('Could not scan photo. Take a clearer photo of the Japanese label or tap a sample item below.');
     } finally {
       setIsScanning(false);
     }
   };
 
-  const checkIngredients = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const items = ingredients
-      .split(/[,;\n]+/)
-      .map((item) => item.trim().replace(/^(ingredients?|contains)\s*:\s*/i, '').trim())
+  const analyzeText = (textToAnalyze: string) => {
+    const items = textToAnalyze
+      .split(/[,;\n、・]+/)
+      .map((item) => item.trim().replace(/^(原材料名|成分|ingredients?|contains)\s*:\s*/i, '').trim())
       .filter(Boolean);
 
     if (items.length === 0) {
       setResults(null);
-      setError('Enter or paste an ingredient list to check.');
+      setError('No recognized items found in label.');
       return;
     }
 
     setError('');
-    setScanNotice('');
     setResults(items.map(classifyIngredient));
+  };
+
+  const handlePresetSelect = (preset: SamplePreset) => {
+    setPhoto(null);
+    setPhotoPreview('');
+    setScannedText(preset.rawText);
+    analyzeText(preset.rawText);
   };
 
   const overallStatus: IngredientStatus | null = results
@@ -184,90 +217,91 @@ export default function IngredientChecker() {
   return (
     <section className="ingredient-checker" aria-labelledby="ingredient-checker-title">
       <header className="ingredient-checker__header">
-        <span className="ingredient-checker__eyebrow"><ScanLine aria-hidden="true" /> PACKAGED FOOD GUIDE</span>
-        <h2 id="ingredient-checker-title">Check an ingredient list</h2>
-        <p>Paste the ingredients from a drink, snack, or other packaged food for a quick first-pass review.</p>
+        <span className="ingredient-checker__eyebrow"><ScanLine aria-hidden="true" /> JAPAN CAMERA TRANSLATOR</span>
+        <h2 id="ingredient-checker-title">Scan Japanese Food Label</h2>
+        <p>Point your camera at Japanese packaging or snack ingredients for instant Halal/Haram verification.</p>
       </header>
 
-      <form className="ingredient-checker__form" onSubmit={checkIngredients}>
-        <div className="ingredient-checker__scan">
-          <div className="ingredient-checker__scan-copy">
-            <h3>Scan with your camera</h3>
-            <p>Take or choose a clear photo of the ingredient label. Text recognition runs in your browser.</p>
-          </div>
-          <div className="ingredient-checker__scan-actions">
-            <input
-              ref={cameraInputRef}
-              className="ingredient-checker__file-input"
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={handlePhotoSelected}
-              aria-label="Take a photo of the ingredient label"
-            />
-            <input
-              ref={imageInputRef}
-              className="ingredient-checker__file-input"
-              type="file"
-              accept="image/*"
-              onChange={handlePhotoSelected}
-              aria-label="Choose a photo of the ingredient label"
-            />
-            <button type="button" className="ingredient-checker__secondary-button" onClick={() => cameraInputRef.current?.click()} disabled={isScanning}>
-              <Camera aria-hidden="true" /> Take photo
-            </button>
-            <button type="button" className="ingredient-checker__secondary-button" onClick={() => imageInputRef.current?.click()} disabled={isScanning}>
-              <ImageUp aria-hidden="true" /> Choose image
-            </button>
-          </div>
-          {photo && (
-            <div className="ingredient-checker__photo">
-              <img src={photoPreview} alt="Selected ingredient label" />
-              <div className="ingredient-checker__photo-actions">
-                <span>{photo.name}</span>
-                <button type="button" className="ingredient-checker__secondary-button" onClick={() => void scanPhoto()} disabled={isScanning}>
-                  {isScanning ? <LoaderCircle className="ingredient-checker__spinner" aria-hidden="true" /> : <ScanLine aria-hidden="true" />}
-                  {isScanning ? `Reading label${scanProgress ? ` ${scanProgress}%` : '…'}` : 'Read label text'}
-                </button>
-              </div>
-              <p>Photos stay on this device. The English OCR model may be downloaded the first time you scan.</p>
-            </div>
-          )}
+      {/* CAMERA FIRST INSTANT SCAN CONTAINER */}
+      <div className="ingredient-checker__scan-card">
+        <div className="ingredient-checker__camera-actions">
+          <input
+            ref={cameraInputRef}
+            className="ingredient-checker__file-input"
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handlePhotoSelected}
+            aria-label="Take a photo of the ingredient label"
+          />
+          <input
+            ref={imageInputRef}
+            className="ingredient-checker__file-input"
+            type="file"
+            accept="image/*"
+            onChange={handlePhotoSelected}
+            aria-label="Choose a photo of the ingredient label"
+          />
+          <button
+            type="button"
+            className="ingredient-checker__camera-main-button"
+            onClick={() => cameraInputRef.current?.click()}
+            disabled={isScanning}
+          >
+            <Camera className="w-6 h-6" aria-hidden="true" />
+            <span>Open Camera & Scan Label</span>
+          </button>
+          <button
+            type="button"
+            className="ingredient-checker__upload-button"
+            onClick={() => imageInputRef.current?.click()}
+            disabled={isScanning}
+          >
+            <ImageUp className="w-4 h-4" aria-hidden="true" />
+            <span>Choose Saved Photo</span>
+          </button>
         </div>
-        <label htmlFor="ingredient-list">Ingredients</label>
-        <textarea
-          id="ingredient-list"
-          value={ingredients}
-          onChange={(event) => setIngredients(event.target.value)}
-          placeholder="For example: water, sugar, citric acid, natural flavor"
-          rows={5}
-          aria-describedby="ingredient-input-help"
-        />
-        <p id="ingredient-input-help" className="ingredient-checker__hint">
-          Separate items with commas or put each ingredient on a new line. Check the product label for the complete list.
-        </p>
-        {error && <p className="ingredient-checker__error" role="alert">{error}</p>}
-        {scanNotice && <p className="ingredient-checker__hint" role="status">{scanNotice}</p>}
-        <button type="submit" className="ingredient-checker__submit">
-          <ScanLine aria-hidden="true" /> Check ingredients
-        </button>
-      </form>
 
-      <div className="ingredient-checker__key" aria-label="Classification guide">
-        <article className="ingredient-checker__key-card ingredient-checker__key-card--halal">
-          <Leaf aria-hidden="true" />
-          <div><h3>Likely halal</h3><p>Recognized plant-based or commonly permissible ingredients.</p></div>
-        </article>
-        <article className="ingredient-checker__key-card ingredient-checker__key-card--shubhah">
-          <CircleHelp aria-hidden="true" />
-          <div><h3>Shubhah</h3><p>Unclear source or processing, such as gelatin or some additives.</p></div>
-        </article>
-        <article className="ingredient-checker__key-card ingredient-checker__key-card--haram">
-          <ShieldAlert aria-hidden="true" />
-          <div><h3>Haram flagged</h3><p>Terms such as pork-derived ingredients or alcohol.</p></div>
-        </article>
+        {photo && (
+          <div className="ingredient-checker__photo-preview-wrap">
+            <img src={photoPreview} alt="Japanese food label preview" className="ingredient-checker__preview-img" />
+            <button
+              type="button"
+              className="ingredient-checker__scan-now-button"
+              onClick={() => void scanPhoto()}
+              disabled={isScanning}
+            >
+              {isScanning ? <LoaderCircle className="animate-spin w-4 h-4" /> : <ScanLine className="w-4 h-4" />}
+              {isScanning ? `Translating Label ${scanProgress}%…` : 'Instant Translate Label'}
+            </button>
+          </div>
+        )}
+
+        {/* 1-TAP SAMPLE JAPANESE SNACK PRESETS */}
+        <div className="ingredient-checker__presets-wrap">
+          <span className="ingredient-checker__presets-label">
+            <Sparkles className="w-3.5 h-3.5 text-[#d92638] inline mr-1" />
+            Or tap a Japanese sample product to test:
+          </span>
+          <div className="ingredient-checker__presets-grid">
+            {SAMPLE_JAPANESE_PRESETS.map((preset) => (
+              <button
+                key={preset.title}
+                type="button"
+                className="ingredient-checker__preset-chip"
+                onClick={() => handlePresetSelect(preset)}
+              >
+                <span>{preset.emoji}</span>
+                <strong>{preset.title}</strong>
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
+      {error && <p className="ingredient-checker__error" role="alert">{error}</p>}
+
+      {/* CLASSIFICATION RESULTS DISPLAY */}
       {results && overallStatus && (
         <section className={`ingredient-checker__results ingredient-checker__results--${overallStatus}`} aria-live="polite">
           <div className="ingredient-checker__summary">
@@ -276,10 +310,16 @@ export default function IngredientChecker() {
               return <SummaryIcon aria-hidden="true" />;
             })()}
             <div>
-              <span>Ingredient-list review</span>
+              <span>Label Translation Summary</span>
               <h3>{statusLabels[overallStatus]}</h3>
             </div>
           </div>
+
+          <div className="ingredient-checker__scanned-text-box">
+            <strong>Detected Ingredients:</strong>
+            <p>{scannedText}</p>
+          </div>
+
           <ul className="ingredient-checker__list">
             {results.map((result, index) => {
               const ResultIcon = statusIcons[result.status];
@@ -298,9 +338,25 @@ export default function IngredientChecker() {
         </section>
       )}
 
+      {/* VERIFICATION GUIDE KEY */}
+      <div className="ingredient-checker__key" aria-label="Classification guide">
+        <article className="ingredient-checker__key-card ingredient-checker__key-card--halal">
+          <Leaf aria-hidden="true" />
+          <div><h3>Likely Halal</h3><p>Plant-based items (Rice 米, Flour 小麦粉, Tea 抹茶).</p></div>
+        </article>
+        <article className="ingredient-checker__key-card ingredient-checker__key-card--shubhah">
+          <CircleHelp aria-hidden="true" />
+          <div><h3>Shubhah</h3><p>Check source (Gelatin ゼラチン, Shortening ショートニング, E471).</p></div>
+        </article>
+        <article className="ingredient-checker__key-card ingredient-checker__key-card--haram">
+          <ShieldAlert aria-hidden="true" />
+          <div><h3>Haram Flagged</h3><p>Pork (豚肉), Lard (ラード), Alcohol / Mirin (酒 / みりん).</p></div>
+        </article>
+      </div>
+
       <aside className="ingredient-checker__disclaimer">
         <AlertTriangle aria-hidden="true" />
-        <p><strong>A quick guide, not a religious ruling.</strong> Ingredient names alone cannot confirm how an additive was sourced, whether meat was slaughtered according to Islamic requirements, or whether the product is certified. “Likely halal” is not a guarantee. When uncertain, check the packaging certification or contact the manufacturer and follow guidance you trust.</p>
+        <p><strong>Traveler Safety Note:</strong> OCR translation and keyword matching assist travelers in Japan. When uncertain, look for official Japan Halal Association certificates or verify with manufacturers.</p>
       </aside>
     </section>
   );

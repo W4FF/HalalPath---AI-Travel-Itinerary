@@ -143,6 +143,7 @@ export default function ProfileMenu({
             aria-labelledby="profile-menu-title"
             onClick={(event) => event.stopPropagation()}
           >
+            {/* STICKY CLEAN HEADER */}
             <header className="profile-menu__dialog-header">
               <div className="profile-menu__identity">
                 <span className="profile-menu__avatar">
@@ -160,114 +161,117 @@ export default function ProfileMenu({
               </button>
             </header>
 
-            <section className="profile-menu__trips" aria-labelledby="profile-menu-trips-title">
-              <div className="profile-menu__trips-heading">
-                <div>
-                  <h2 id="profile-menu-trips-title">Saved trips</h2>
-                  <p>Your saved itineraries are ready whenever you are.</p>
+            {/* SCROLLABLE DIALOG BODY */}
+            <div className="profile-menu__dialog-body">
+              <section className="profile-menu__trips" aria-labelledby="profile-menu-trips-title">
+                <div className="profile-menu__trips-heading">
+                  <div>
+                    <h2 id="profile-menu-trips-title">Saved Trips</h2>
+                    <p>Your saved itineraries are ready whenever you are.</p>
+                  </div>
+                  <span>{savedTrips.length}</span>
                 </div>
-                <span>{savedTrips.length}</span>
-              </div>
-              {savedTrips.length === 0 ? (
-                <p className="profile-menu__empty">No saved trips yet. Save your itinerary to find it here.</p>
-              ) : (
-                <div className="profile-menu__trip-list">
-                  {savedTrips.map((trip) => (
-                    <article className="profile-menu__trip" key={trip.id}>
-                      <button
-                        type="button"
-                        className="profile-menu__trip-open"
-                        onClick={() => onOpenSavedTrip(trip)}
-                      >
-                        <strong>{trip.destination || 'Japan trip'}</strong>
-                        <span><MapPin aria-hidden="true" /> {trip.dayCount} {trip.dayCount === 1 ? 'day' : 'days'} · {trip.activities.length} {trip.activities.length === 1 ? 'stop' : 'stops'}</span>
-                        <span><Clock3 aria-hidden="true" /> Saved {new Date(trip.savedAt).toLocaleDateString()}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="profile-menu__trip-delete"
-                        aria-label={`Delete saved trip to ${trip.destination || 'Japan'}`}
-                        onClick={() => {
-                          if (window.confirm(`Delete the saved trip to ${trip.destination || 'Japan'}?`)) {
-                            onDeleteSavedTrip(trip.id);
-                          }
-                        }}
-                      >
-                        <Trash2 aria-hidden="true" />
-                      </button>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
+                {savedTrips.length === 0 ? (
+                  <p className="profile-menu__empty">No saved trips yet. Save your itinerary to find it here.</p>
+                ) : (
+                  <div className="profile-menu__trip-list">
+                    {savedTrips.map((trip) => (
+                      <article className="profile-menu__trip" key={trip.id}>
+                        <button
+                          type="button"
+                          className="profile-menu__trip-open"
+                          onClick={() => onOpenSavedTrip(trip)}
+                        >
+                          <strong>{trip.destination || 'Japan trip'}</strong>
+                          <span><MapPin aria-hidden="true" /> {trip.dayCount} {trip.dayCount === 1 ? 'day' : 'days'} · {trip.activities.length} {trip.activities.length === 1 ? 'stop' : 'stops'}</span>
+                          <span><Clock3 aria-hidden="true" /> Saved {new Date(trip.savedAt).toLocaleDateString()}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="profile-menu__trip-delete"
+                          aria-label={`Delete saved trip to ${trip.destination || 'Japan'}`}
+                          onClick={() => {
+                            if (window.confirm(`Delete the saved trip to ${trip.destination || 'Japan'}?`)) {
+                              onDeleteSavedTrip(trip.id);
+                            }
+                          }}
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </button>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
 
-            <input
-              ref={uploadRef}
-              className="profile-menu__file-input"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(event) => { void handleAvatarChange(event); }}
-            />
-            <button
-              type="button"
-              className="profile-menu__action"
-              disabled={isUploading}
-              onClick={() => uploadRef.current?.click()}
-            >
-              <Camera aria-hidden="true" />
-              {isUploading ? 'Saving…' : user.avatarDataUrl ? 'Change photo' : 'Add profile photo'}
-            </button>
-            {user.avatarDataUrl && (
+              <input
+                ref={uploadRef}
+                className="profile-menu__file-input"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(event) => { void handleAvatarChange(event); }}
+              />
               <button
                 type="button"
-                className="profile-menu__action profile-menu__action--remove"
+                className="profile-menu__action"
                 disabled={isUploading}
-                onClick={() => { void handleRemoveAvatar(); }}
+                onClick={() => uploadRef.current?.click()}
               >
-                <Trash2 aria-hidden="true" />
-                Remove photo
+                <Camera aria-hidden="true" />
+                {isUploading ? 'Saving…' : user.avatarDataUrl ? 'Change Photo' : 'Add Profile Photo'}
               </button>
-            )}
-            <button
-              type="button"
-              className="profile-menu__action"
-              onClick={() => setShowServerInput((v) => !v)}
-            >
-              <Globe aria-hidden="true" />
-              Server Connection Settings
-            </button>
-            {showServerInput && (
-              <div className="profile-menu__server-box">
-                <label className="profile-menu__server-label">
-                  Backend Server URL (for 4G / remote Wi-Fi)
-                </label>
-                <div className="profile-menu__server-controls">
-                  <input
-                    type="url"
-                    value={serverUrl}
-                    placeholder="https://your-server.onrender.com"
-                    onChange={(e) => setServerUrl(e.target.value)}
-                    className="profile-menu__server-input"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSaveServerUrl}
-                    className="profile-menu__server-save"
-                  >
-                    Save
-                  </button>
+              {user.avatarDataUrl && (
+                <button
+                  type="button"
+                  className="profile-menu__action profile-menu__action--remove"
+                  disabled={isUploading}
+                  onClick={() => { void handleRemoveAvatar(); }}
+                >
+                  <Trash2 aria-hidden="true" />
+                  Remove Photo
+                </button>
+              )}
+              <button
+                type="button"
+                className="profile-menu__action"
+                onClick={() => setShowServerInput((v) => !v)}
+              >
+                <Globe aria-hidden="true" />
+                Server Connection Settings
+              </button>
+              {showServerInput && (
+                <div className="profile-menu__server-box">
+                  <label className="profile-menu__server-label">
+                    Backend Server URL (for 4G / remote Wi-Fi)
+                  </label>
+                  <div className="profile-menu__server-controls">
+                    <input
+                      type="url"
+                      value={serverUrl}
+                      placeholder="https://your-server.onrender.com"
+                      onChange={(e) => setServerUrl(e.target.value)}
+                      className="profile-menu__server-input"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveServerUrl}
+                      className="profile-menu__server-save"
+                    >
+                      Save
+                    </button>
+                  </div>
+                  {serverSavedMsg && <p className="profile-menu__server-msg">{serverSavedMsg}</p>}
+                  <p className="profile-menu__server-help">
+                    Enter the HTTPS URL of your HalalPath backend server to enable live AI Chat and Google Places search away from home.
+                  </p>
                 </div>
-                {serverSavedMsg && <p className="profile-menu__server-msg">{serverSavedMsg}</p>}
-                <p className="profile-menu__server-help">
-                  For the installed phone app, enter the public HTTPS URL of the HalalPath backend server (not a static website URL). This enables AI Chat, Auth, and Google Places.
-                </p>
-              </div>
-            )}
-            {error && <p className="profile-menu__error" role="alert">{error}</p>}
-            <button type="button" className="profile-menu__sign-out" onClick={onSignOut}>
-              <LogOut aria-hidden="true" />
-              Sign out
-            </button>
+              )}
+              {error && <p className="profile-menu__error" role="alert">{error}</p>}
+              <button type="button" className="profile-menu__sign-out" onClick={onSignOut}>
+                <LogOut aria-hidden="true" />
+                Sign Out
+              </button>
+            </div>
           </section>
         </div>
       )}

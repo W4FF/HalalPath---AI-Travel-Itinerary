@@ -5,7 +5,6 @@ const config: CapacitorConfig = {
   appName: 'HalalPath',
   webDir: 'dist',
   server: {
-    url: 'http://192.168.0.2:3000',
     androidScheme: 'https',
     cleartext: true
   }
