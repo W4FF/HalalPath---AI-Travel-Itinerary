@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import './Explore.css';
-import { Search, SlidersHorizontal, MapPin, Navigation, ArrowLeft, Info, Heart, Calendar, Clock, DollarSign, Utensils, Check } from 'lucide-react';
+import { Search, SlidersHorizontal, MapPin, Navigation, ArrowLeft, Info, Heart, Calendar, Clock, DollarSign } from 'lucide-react';
 import { Place } from '../types';
 import { api, GooglePlace } from '../utils/apiService';
 import { logError } from '../utils/errorHandler';
@@ -18,32 +18,6 @@ const categoryQueries = {
   Mosque: 'mosques',
   Entertainment: 'entertainment',
 } as const;
-
-const fallbackPlacePhotos: Partial<Record<Place['category'], {
-  src: string;
-  description: string;
-  credit: string;
-  source: string;
-}>> = {
-  Landmark: {
-    src: '/images/kyoto-arashiyama-bamboo.jpg',
-    description: 'Bamboo forest in Arashiyama, Kyoto',
-    credit: 'Basile Morin · CC BY-SA 4.0',
-    source: 'https://commons.wikimedia.org/wiki/File:Bamboo_Forest,_Arashiyama,_Kyoto,_Japan.jpg',
-  },
-  Restaurant: {
-    src: '/images/japanese-meal.jpg',
-    description: 'Illustrative Japanese meal, not a photo of this venue',
-    credit: 'David Pursehouse · CC BY 2.0',
-    source: 'https://commons.wikimedia.org/wiki/File:Japanese_meal_(1935882127).jpg',
-  },
-  Mosque: {
-    src: '/images/tokyo-camii.jpg',
-    description: 'Tokyo Camii mosque',
-    credit: 'Abasaa · Public domain',
-    source: 'https://commons.wikimedia.org/wiki/File:Tokyo_Camii_02.JPG',
-  },
-};
 
 interface PriceRange {
   minimum: string;
@@ -312,9 +286,9 @@ function mapGooglePlace(place: GooglePlace): Place {
 }
 
 function halalStatusLabel(status: Place['halalStatus']): string {
-  if (status === 'mentioned') return '100% Halal Mentioned';
-  if (status === 'not-halal') return 'Non-Halal Venue';
-  return 'Status Unverified';
+  if (status === 'mentioned') return 'Halal mentioned — confirm with venue';
+  if (status === 'not-halal') return 'Not Muslim-friendly — listed as non-halal';
+  return 'Muslim-friendly status unknown';
 }
 
 function halalStatusRank(status: Place['halalStatus']): number {
@@ -329,12 +303,14 @@ export default function Explore({
 }: ExploreProps) {
   const [searchLocation, setSearchLocation] = useState(focusPrefecture);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchLocation, setSearchLocation] = useState(focusPrefecture);
   const [selectedCategory, setSelectedCategory] = useState<'All' | 'Landmark' | 'Restaurant' | 'Mosque' | 'Entertainment'>('All');
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [apiPlaces, setApiPlaces] = useState<Place[]>([]);
   const [isLoadingPlaces, setIsLoadingPlaces] = useState(false);
   const [placesError, setPlacesError] = useState<string | null>(null);
+  const [priceRangeStorageError, setPriceRangeStorageError] = useState('');
   const [placeDetailsLoading, setPlaceDetailsLoading] = useState(false);
   const [placeDetailsError, setPlaceDetailsError] = useState('');
   const [priceRangeStorageError, setPriceRangeStorageError] = useState('');
@@ -344,152 +320,31 @@ export default function Explore({
       const savedRanges = window.localStorage.getItem('halalpath-place-price-estimates');
       if (!savedRanges) return {};
       const parsedRanges: unknown = JSON.parse(savedRanges);
-      return isPriceRangeRecord(parsedRanges) ? parsedRanges : {};
-    } catch {
+      if (isPriceRangeRecord(parsedRanges)) return parsedRanges;
+      throw new Error('Saved place price estimates have an invalid format.');
+    } catch (error) {
+      logError('Failed to load saved place price estimates', error, 'Explore.priceRanges');
       return {};
     }
   });
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      window.localStorage.setItem('halalpath-place-price-estimates', JSON.stringify(priceRanges));
-    } catch (error) {
-      logError('Failed to persist price estimates', error, 'Explore.priceRanges');
-      setPriceRangeStorageError('Local storage is full. Price estimate changes will reset on reload.');
-    }
-  }, [priceRanges]);
+  const otherPrefectureSuggestions = getOtherPrefectureSuggestions(focusPrefecture);
 
   useEffect(() => {
     setSearchLocation(focusPrefecture);
   }, [focusPrefecture]);
 
-  const otherPrefectureSuggestions = getOtherPrefectureSuggestions(focusPrefecture);
-
   useEffect(() => {
-    const placeId = selectedPlace?.id;
-    if (!placeId || selectedPlace.source !== 'google') return undefined;
-
-    const controller = new AbortController();
-    setPlaceDetailsLoading(true);
-    setPlaceDetailsError('');
-
-    api.fetchPlaceDetails(placeId, controller.signal)
-      .then((details) => {
-        setSelectedPlace((current) => current && current.id === placeId ? {
-          ...current,
-          locationName: details.formattedAddress || current.locationName,
-          latitude: details.location?.latitude ?? current.latitude,
-          longitude: details.location?.longitude ?? current.longitude,
-          imageUrl: details.photos?.[0]?.name ? api.getPlacePhotoUrl(details.photos[0].name) : current.imageUrl,
-          imageAttributions: details.photos?.[0]?.authorAttributions ?? current.imageAttributions,
-          googleMapsUri: details.googleMapsUri || current.googleMapsUri,
-          websiteUrl: details.websiteUri || current.websiteUrl,
-          detailedDescription: details.editorialSummary?.text || details.formattedAddress || current.description,
-          openingHours: details.regularOpeningHours?.weekdayDescriptions?.join('\n')
-            || details.currentOpeningHours?.weekdayDescriptions?.join('\n')
-            || 'Opening hours not listed on Google Maps',
-          isOpenNow: details.currentOpeningHours?.openNow,
-          priceLevel: getGooglePriceLevel(details) ?? current.priceLevel,
-          googlePriceRange: (() => {
-            const minimum = googleMoneyAmount(details.priceRange?.startPrice);
-            const maximum = googleMoneyAmount(details.priceRange?.endPrice);
-            return minimum !== undefined && maximum !== undefined && maximum >= minimum
-              ? { minimum, maximum, currencyCode: 'JPY' }
-              : current.googlePriceRange;
-          })(),
-        } : current);
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === 'AbortError')) {
-          setPlaceDetailsError(error instanceof Error ? error.message : 'Could not load Google place details.');
-        }
-      })
-      .finally(() => {
-        setPlaceDetailsLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [selectedPlace?.id, selectedPlace?.source]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let isCurrentRequest = true;
-    setIsLoadingPlaces(true);
-    setPlacesError(null);
-
-    const timeoutId = window.setTimeout(() => {
-      const query = searchQuery.trim() || categoryQueries[selectedCategory];
-      const queries = selectedCategory === 'Restaurant' && !/\bhalal\b/i.test(query)
-        ? [query, `${query} halal`]
-        : [query];
-      Promise.allSettled(
-        [...new Set(queries)].map((placeQuery) => api.fetchPlaces(placeQuery, searchLocation.trim() || 'Japan', controller.signal)),
-      )
-        .then((results) => {
-          const successfulResults = results.filter(
-            (result): result is PromiseFulfilledResult<GooglePlace[]> => result.status === 'fulfilled',
-          );
-          if (successfulResults.length === 0) {
-            const failedResult = results.find(
-              (result): result is PromiseRejectedResult => result.status === 'rejected',
-            );
-            throw failedResult?.reason ?? new Error('Unable to load place listings.');
-          }
-          const uniquePlaces = new Map<string, GooglePlace>();
-          successfulResults.forEach(({ value }) => {
-            value.forEach((place) => uniquePlaces.set(place.id, place));
-          });
-          const places = [...uniquePlaces.values()].map(mapGooglePlace);
-          if (selectedCategory === 'Restaurant') {
-            places.sort((first, second) => halalStatusRank(first.halalStatus) - halalStatusRank(second.halalStatus));
-          }
-          if (isCurrentRequest) {
-            setApiPlaces(places);
-          }
-        })
-        .catch((error: unknown) => {
-          if (isCurrentRequest && !(error instanceof DOMException && error.name === 'AbortError')) {
-            const msg = error instanceof Error ? error.message : '';
-            const isJsonError = msg.includes('Unexpected token') || msg.includes('JSON');
-            setPlacesError(
-              isJsonError
-                ? 'Live place search requires backend server connection. Set your Server URL in Profile Settings to search live Google Places.'
-                : msg || 'Unable to load places from Google Places.'
-            );
-            setApiPlaces([]);
-          }
-        })
-        .finally(() => {
-          if (isCurrentRequest) setIsLoadingPlaces(false);
-        });
-    }, 300);
-
-    return () => {
-      isCurrentRequest = false;
-      window.clearTimeout(timeoutId);
-      controller.abort();
-    };
-  }, [searchLocation, searchQuery, selectedCategory]);
-
-  const placesToDisplay = apiPlaces.length > 0 ? apiPlaces : CURATED_OFFLINE_PLACES;
-
-  const filteredPlaces = placesToDisplay.filter((place) => {
-    const matchesCategory =
-      selectedCategory === 'All' || place.category === selectedCategory;
-    const matchesSearch = !searchQuery.trim()
-      || place.name.toLowerCase().includes(searchQuery.toLowerCase())
-      || place.locationName.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesSearch;
-  });
+    try {
+      window.localStorage.setItem('halalpath-place-price-estimates', JSON.stringify(priceRanges));
+      setPriceRangeStorageError('');
+    } catch (error) {
+      logError('Failed to save place price estimates', error, 'Explore.priceRanges');
+      setPriceRangeStorageError('This estimate could not be saved on this device.');
+    }
+  }, [priceRanges]);
 
   const savedPriceRange = selectedPlace
-    ? priceRanges[selectedPlace.id] ?? {
-        minimum: selectedPlace.googlePriceRange ? String(selectedPlace.googlePriceRange.minimum) : selectedPlace.priceLevel !== undefined ? String(priceLevelEstimates[selectedPlace.priceLevel].minimum) : '',
-        maximum: selectedPlace.googlePriceRange ? String(selectedPlace.googlePriceRange.maximum) : selectedPlace.priceLevel !== undefined ? String(priceLevelEstimates[selectedPlace.priceLevel].maximum) : '',
-        source: selectedPlace.googlePriceRange ? 'google-price-range' : selectedPlace.priceLevel !== undefined ? 'google-price-level' : undefined,
-        priceLevel: selectedPlace.priceLevel,
-      }
+    ? priceRanges[selectedPlace.id] ?? { minimum: '', maximum: '' }
     : { minimum: '', maximum: '' };
   const selectedPriceRange = savedPriceRange;
   const selectedPriceTier = selectedPriceRange.source === 'google-price-level'
@@ -544,6 +399,117 @@ export default function Explore({
     }));
   };
 
+  useEffect(() => {
+    const controller = new AbortController();
+    const placeId = selectedPlace?.id;
+    if (!placeId || selectedPlace?.source !== 'google') return () => controller.abort();
+    setPlaceDetailsLoading(true);
+    setPlaceDetailsError('');
+
+    api.fetchPlaceDetails(placeId, controller.signal)
+      .then((details) => {
+        const detailedPlace = mapGooglePlace(details);
+        const summary = details.editorialSummary?.text?.trim();
+        const openingHours = details.regularOpeningHours?.weekdayDescriptions?.join('\n')
+          || 'Opening hours not listed';
+        setSelectedPlace((current) => current?.id === placeId ? {
+          ...current,
+          ...detailedPlace,
+          detailedDescription: summary || current.detailedDescription,
+          description: summary || current.description,
+          openingHours,
+          isOpenNow: details.currentOpeningHours?.openNow,
+          imageUrl: details.photos?.[0]?.name ? api.getPlacePhotoUrl(details.photos[0].name) : current.imageUrl,
+          imageAttributions: details.photos?.[0]?.authorAttributions ?? current.imageAttributions,
+          googleMapsUri: details.googleMapsUri || current.googleMapsUri,
+          websiteUrl: details.websiteUri || current.websiteUrl,
+          detailedDescription: details.editorialSummary?.text || details.formattedAddress || current.description,
+          openingHours: details.regularOpeningHours?.weekdayDescriptions?.join('\n')
+            || details.currentOpeningHours?.weekdayDescriptions?.join('\n')
+            || 'Opening hours not listed on Google Maps',
+          isOpenNow: details.currentOpeningHours?.openNow,
+          priceLevel: getGooglePriceLevel(details) ?? current.priceLevel,
+          googlePriceRange: (() => {
+            const minimum = googleMoneyAmount(details.priceRange?.startPrice);
+            const maximum = googleMoneyAmount(details.priceRange?.endPrice);
+            return minimum !== undefined && maximum !== undefined && maximum >= minimum
+              ? { minimum, maximum, currencyCode: 'JPY' }
+              : current.googlePriceRange;
+          })(),
+        } : current);
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) {
+          logError('Google Places details are unavailable', error, 'Explore.placeDetails');
+          setPlaceDetailsError(error instanceof Error ? error.message : 'Place details could not be loaded.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setPlaceDetailsLoading(false);
+      });
+    return () => controller.abort();
+  }, [selectedPlace?.id]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let isCurrentRequest = true;
+    setIsLoadingPlaces(true);
+    setPlacesError(null);
+
+    const timeoutId = window.setTimeout(() => {
+      const query = searchQuery.trim() || categoryQueries[selectedCategory];
+      const queries = selectedCategory === 'Restaurant' && !/\bhalal\b/i.test(query)
+        ? [query, `${query} halal`]
+        : [query];
+      Promise.allSettled(
+        [...new Set(queries)].map((placeQuery) => api.fetchPlaces(placeQuery, searchLocation.trim() || 'Japan', controller.signal)),
+      )
+        .then((results) => {
+          const successfulResults = results.filter(
+            (result): result is PromiseFulfilledResult<GooglePlace[]> => result.status === 'fulfilled',
+          );
+          if (successfulResults.length === 0) {
+            const failedResult = results.find(
+              (result): result is PromiseRejectedResult => result.status === 'rejected',
+            );
+            throw failedResult?.reason ?? new Error('Unable to load place listings.');
+          }
+          const uniquePlaces = new Map<string, GooglePlace>();
+          successfulResults.forEach(({ value }) => {
+            value.forEach((place) => uniquePlaces.set(place.id, place));
+          });
+          const places = [...uniquePlaces.values()].map(mapGooglePlace);
+          if (selectedCategory === 'Restaurant') {
+            places.sort((first, second) => halalStatusRank(first.halalStatus) - halalStatusRank(second.halalStatus));
+          }
+          if (isCurrentRequest) {
+            setApiPlaces(places);
+          }
+        })
+        .catch((error: unknown) => {
+          if (isCurrentRequest && !(error instanceof DOMException && error.name === 'AbortError')) {
+            setPlacesError(error instanceof Error ? error.message : 'Unable to load places from Google Places.');
+            setApiPlaces([]);
+          }
+        })
+        .finally(() => {
+          if (isCurrentRequest) setIsLoadingPlaces(false);
+        });
+    }, 300);
+
+    return () => {
+      isCurrentRequest = false;
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [searchLocation, searchQuery, selectedCategory]);
+
+  const filteredPlaces = apiPlaces.filter((place) => {
+    const matchesCategory =
+      selectedCategory === 'All' || place.category === selectedCategory;
+    return matchesCategory;
+  });
+
   const handleAddAction = (place: Place) => {
     const priceRange = selectedPlace?.id === place.id
       ? selectedPriceRange
@@ -572,7 +538,7 @@ export default function Explore({
 
   return (
     <div className="explore">
-      {/* Detail Overlay Drawer Modal */}
+      {/* Detail Overlay View (Screen 10) */}
       {selectedPlace ? (
         <div className="explore__detail-overlay">
           {/* Header */}
@@ -611,13 +577,13 @@ export default function Explore({
                 {/* DISTINCTIVE BADGES */}
                 <div className="explore__badges">
                     {selectedPlace.category === 'Restaurant' && (
-                      <span className="explore__badge--halal">
-                        🟢 100% Halal Certified
+                      <span className={`explore__halal-badge explore__halal-badge--${selectedPlace.halalStatus ?? 'not-listed'}`}>
+                        <Info className="explore__badge-icon" /> {halalStatusLabel(selectedPlace.halalStatus)}
                       </span>
                     )}
-                    {selectedPlace.category === 'Mosque' && (
-                      <span className="explore__badge--prayer">
-                        🕋 Prayer Space On-Site
+                    {selectedPlace.tags.some((tag) => /prayer/i.test(tag)) && (
+                      <span className="explore__prayer-badge">
+                        <MapPin className="explore__badge-icon" /> Prayer Space Nearby
                       </span>
                     )}
                     <span className="explore__badge--porkfree">
@@ -678,7 +644,7 @@ export default function Explore({
               <section className="explore__detail-card">
                 <div className="explore__detail-card-title">
                   <DollarSign className="explore__detail-card-icon" />
-                  Human Per-Person Pricing
+                  {selectedPlace.source === 'google' ? 'Price Estimate' : 'Estimated Cost'}
                 </div>
                 <div className="explore__cost-list">
                   <div className="explore__cost-row">
@@ -697,6 +663,68 @@ export default function Explore({
                         <>
                           {priceRangeStorageError && (
                             <p className="explore__estimate-storage-error" role="alert">{priceRangeStorageError}</p>
+                          )}
+                          <p className="explore__estimate-disclaimer">
+                            {selectedPlace.category === 'Restaurant'
+                              ? 'Google price data is a broad venue-level indication, not a confirmed menu price. Check the restaurant menu before relying on it.'
+                              : 'Google does not provide a reliable admission ticket price here. Add an editable estimate and confirm it with the venue.'}
+                          </p>
+                          {selectedPlace.category === 'Restaurant' && (
+                            <div className="explore__price-tier">
+                              <p className="explore__price-tier-heading">Google price information</p>
+                              {placeDetailsLoading && (
+                                <p className="explore__price-tier-status" role="status">
+                                  Loading place details…
+                                </p>
+                              )}
+                              {placeDetailsError && (
+                                <p className="explore__price-tier-status" role="status">
+                                  {placeDetailsError}
+                                </p>
+                              )}
+                              {selectedPlace.googlePriceRange && (
+                                <div className="explore__price-tier-option">
+                                  <span>
+                                    Google listing range: ¥{selectedPlace.googlePriceRange.minimum.toLocaleString()}–¥{selectedPlace.googlePriceRange.maximum.toLocaleString()}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-pressed={selectedPriceRange.source === 'google-price-range'}
+                                    onClick={() => setPriceRanges((current) => ({
+                                      ...current,
+                                      [selectedPlace.id]: {
+                                        minimum: String(selectedPlace.googlePriceRange!.minimum),
+                                        maximum: String(selectedPlace.googlePriceRange!.maximum),
+                                        source: 'google-price-range',
+                                      },
+                                    }))}
+                                  >
+                                    {selectedPriceRange.source === 'google-price-range' ? 'Applied' : 'Use Google range'}
+                                  </button>
+                                </div>
+                              )}
+                              {selectedPlace.priceLevel !== undefined && (
+                                <div className="explore__price-tier-option">
+                                  <span>
+                                    {priceLevelEstimates[selectedPlace.priceLevel].label} ({selectedPlace.priceLevel}/4)
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-pressed={selectedPriceTier === selectedPlace.priceLevel}
+                                    onClick={() => applyGooglePriceLevelEstimate(selectedPlace.priceLevel!)}
+                                  >
+                                    {selectedPriceTier === selectedPlace.priceLevel
+                                      ? 'Applied'
+                                      : selectedPlace.priceLevel === 0
+                                        ? 'Apply free estimate'
+                                        : `Use illustrative ¥${priceLevelEstimates[selectedPlace.priceLevel].minimum.toLocaleString()}–¥${priceLevelEstimates[selectedPlace.priceLevel].maximum.toLocaleString()}`}
+                                  </button>
+                                </div>
+                              )}
+                              {!placeDetailsLoading && !selectedPlace.googlePriceRange && selectedPlace.priceLevel === undefined && !placeDetailsError && (
+                                <p className="explore__price-tier-status">No price information is listed. Enter a range manually below.</p>
+                              )}
+                            </div>
                           )}
                           <div className="explore__estimate-fields">
                             <label>
@@ -722,13 +750,30 @@ export default function Explore({
                               />
                             </label>
                           </div>
+                          {hasValidPriceRange ? (
+                            <p className="explore__estimate-average">
+                              Price range: <strong>¥{numericMinimum.toLocaleString()}–¥{numericMaximum.toLocaleString()}</strong>
+                              {selectedPlace.category === 'Restaurant' ? ' per person' : ''}
+                              <span>
+                                {selectedPriceRange.source === 'google-price-level' && selectedPriceTier !== null
+                                  ? `Google ${priceLevelEstimates[selectedPriceTier].label.toLowerCase()} tier · illustrative Japan planning range; itinerary uses midpoint ¥${averageMealOrEntryPrice?.toLocaleString()}`
+                                  : selectedPriceRange.source === 'google-price-range'
+                                    ? `Google listing range · itinerary uses midpoint ¥${averageMealOrEntryPrice?.toLocaleString()}`
+                                  : `Traveler-entered estimate · itinerary uses midpoint ¥${averageMealOrEntryPrice?.toLocaleString()}`}
+                              </span>
+                            </p>
+                          ) : (
+                            <p className="explore__estimate-validation" role="status">
+                              Enter both amounts, with the high estimate at least as large as the low estimate.
+                            </p>
+                          )}
                           <a className="explore__source-link" href={currentPlaceMenuSearchUrl} target="_blank" rel="noreferrer">
-                            Search for official menu & admission prices
+                            Search for an official {selectedPlace.category === 'Restaurant' ? 'menu' : 'price list'}
                           </a>
                         </>
                       ) : (
                         <p className="explore__estimate-disclaimer">
-                          No admission price is listed for this place.
+                          No admission price is listed for this place. Confirm whether any fee or donation is expected directly with the venue.
                         </p>
                       )}
                     </>
@@ -737,6 +782,10 @@ export default function Explore({
                       <div className="explore__cost-row">
                         <span>Adult Entry</span>
                         <span className="explore__cost-label">{selectedPlace.estimatedCost.adult}</span>
+                      </div>
+                      <div className="explore__cost-row">
+                        <span>Student</span>
+                        <span className="explore__cost-label">{selectedPlace.estimatedCost.student}</span>
                       </div>
                       <div className="explore__cost-row explore__cost-row--last">
                         <span>Children</span>
@@ -767,8 +816,8 @@ export default function Explore({
                       {placeDetailsLoading
                         ? 'Loading Google Maps opening hours…'
                         : selectedPlace.isOpenNow === undefined
-                          ? 'Hours aren’t listed. Check Google Maps.'
-                          : `Currently ${selectedPlace.isOpenNow ? 'Open Now' : 'Closed'}. Verify before visiting.`}
+                          ? 'Hours aren’t listed. Check current hours with the venue or on Google Maps.'
+                          : `Google Maps currently lists this place as ${selectedPlace.isOpenNow ? 'open' : 'closed'}. Verify before visiting.`}
                     </a>
                   ) : (
                     <p className="explore__last-entry">Last entry at {selectedPlace.lastEntry}</p>
@@ -802,6 +851,7 @@ export default function Explore({
               <p className="explore__map-attribution">Map by Google Maps · confirm the pin and address before traveling.</p>
             </section>
           </main>
+
         </div>
       ) : null}
       {selectedPlace && (
@@ -819,7 +869,7 @@ export default function Explore({
       {/* Main Explore Screen Layout */}
       <section className="explore__main-section">
         <h2 className="explore__heading">
-          Discover Muslim-Friendly Japan
+          Where to next?
         </h2>
 
         {/* 1. ONE-TAP REGIONAL SHORTCUT CHIPS */}
@@ -842,7 +892,7 @@ export default function Explore({
 
         <label className="explore__location-field">
           <MapPin className="explore__location-icon" />
-          <span>Active City</span>
+          <span>Explore location</span>
           <input
             aria-label="Explore location"
             type="text"
@@ -851,12 +901,37 @@ export default function Explore({
             placeholder="Japan, Tokyo, Kyoto..."
           />
         </label>
-
+        {focusPrefecture !== 'Japan' && (
+          <div className="explore__trip-focus" role="status">
+            <p>
+              {searchLocation.trim().toLocaleLowerCase() === focusPrefecture.toLocaleLowerCase()
+                ? `Showing places in ${focusPrefecture}, based on your itinerary.`
+                : `Your itinerary is focused on ${focusPrefecture}. You’re exploring ${searchLocation}.`}
+            </p>
+            <div className="explore__prefecture-suggestions">
+              <span>Also explore</span>
+              {otherPrefectureSuggestions.map((prefecture) => (
+                <button
+                  type="button"
+                  key={prefecture}
+                  onClick={() => {
+                    setSearchLocation(prefecture);
+                    setSearchQuery('');
+                    setSelectedPlace(null);
+                  }}
+                  aria-pressed={searchLocation.trim().toLocaleLowerCase() === prefecture.toLocaleLowerCase()}
+                >
+                  {prefecture}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="explore__search">
           <Search className="explore__search-icon" />
           <input
             type="text"
-            placeholder={`Search places in ${searchLocation.trim() || 'Japan'}...`}
+            placeholder={`Search ${searchLocation.trim() || 'Japan'}...`}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="explore__search-input"
@@ -900,27 +975,41 @@ export default function Explore({
               onClick={() => setSelectedCategory(cat)}
               className={`explore__category ${selectedCategory === cat ? 'explore__category--selected' : ''}`}
             >
-              {cat === 'All' ? 'All Places' : cat + 's'}
+              {cat === 'All' ? 'All Areas' : cat + 's'}
             </button>
           ))}
         </div>
       </section>
 
-      {/* Place Grid Section */}
+      {/* Trending Bento Grid section */}
       <section className="explore__trending">
         <div className="explore__trending-heading">
           <h3 className="explore__trending-title">Places in {searchLocation.trim() || 'Japan'}</h3>
           {isLoadingPlaces && <span className="explore__view-all">Searching...</span>}
         </div>
+        {selectedCategory === 'Restaurant' && (
+          <p className="explore__halal-priority-note">
+            Halal-mentioned listings are shown first. Other listings are not confirmed as Muslim-friendly.
+          </p>
+        )}
+
+        {placesError && (
+          <p className="explore__api-error" role="status">
+            Could not load live places: {placesError}
+          </p>
+        )}
 
         {filteredPlaces.length === 0 ? (
           <div className="explore__empty" role="status">
             {isLoadingPlaces
               ? `Searching places in ${searchLocation.trim() || 'Japan'}...`
-              : 'No places found. Try another search or region.'}
+              : placesError
+                ? 'Live places are unavailable. Check the API key and try again.'
+                : 'No places found. Try another search or category.'}
           </div>
         ) : (
           <div className="explore__place-grid">
+            {/* Castle card - first (span-2 in desktop grid) */}
             {filteredPlaces.map((place, index) => {
               const isFirst = index === 0 && selectedCategory === 'All';
               const fallbackPhoto = fallbackPlacePhotos[place.category];
@@ -983,44 +1072,22 @@ export default function Explore({
                     <div className="explore__place-card-caption">
                       {/* DISTINCTIVE BADGES */}
                       <div className="explore__place-card-badges">
-                        {place.category === 'Restaurant' && (
-                          <span className="explore__badge--halal">
-                            🟢 100% Halal
-                          </span>
-                        )}
-                        {place.category === 'Mosque' && (
-                          <span className="explore__badge--prayer">
-                            🕋 Prayer Space
-                          </span>
-                        )}
-                        {place.tags.some((t) => /pork|halal/i.test(t)) && (
-                          <span className="explore__badge--porkfree">
-                            🥩 Pork-Free
-                          </span>
-                        )}
-                        <span className="explore__badge--transit">
-                          🚶 5-Min Walk
+                        <span className="explore__place-category">
+                          {place.category}
                         </span>
+                        {(place.category === 'Restaurant'
+                          ? [halalStatusLabel(place.halalStatus)]
+                          : place.tags.slice(0, 1)
+                        ).map((tag) => (
+                          <span
+                            key={tag}
+                            className={`explore__place-tag ${place.category === 'Restaurant' ? `explore__place-tag--${place.halalStatus ?? 'not-listed'}` : ''}`}
+                          >
+                            {tag}
+                          </span>
+                        ))}
                       </div>
-
-                      {/* DUAL JAPANESE KANJI & ENGLISH SCRIPT */}
-                      <h4 className="explore__place-card-title">
-                        {place.name}
-                        {place.japaneseName && (
-                          <span className="explore__japanese-kanji"> · {place.japaneseName}</span>
-                        )}
-                      </h4>
-
-                      {/* HUMAN PER-PERSON PRICING */}
-                      <p className="explore__place-card-price">
-                        <DollarSign className="w-3.5 h-3.5 text-amber-300 inline" />
-                        {place.category === 'Restaurant'
-                          ? '¥1,000 – ¥2,200 per meal'
-                          : place.category === 'Mosque'
-                            ? 'Free Entry & Prayer Space'
-                            : 'Free Grounds / Ticketed'}
-                      </p>
-
+                      <h4 className="explore__place-card-title">{place.name}</h4>
                       <p className="explore__place-card-location">
                         <MapPin className="explore__place-card-pin" />
                         {place.locationName.split(',')[0]}

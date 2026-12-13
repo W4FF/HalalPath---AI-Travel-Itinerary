@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import './Dashboard.css';
-import { Clock, Wallet, Utensils, MapPin, Navigation, Calendar, Sparkles, ExternalLink, Plus, Check, AlertTriangle, Flame } from 'lucide-react';
+import { Clock, Wallet, Utensils, MapPin, Bell, Menu, Navigation } from 'lucide-react';
 import { formatJapanDate, formatJapanTime, formatPrayerTime, getJapanDateKey, getNextPrayer, type PrayerTime } from '../utils/prayerTime';
 import { formatTripDate } from '../utils/itineraryDate';
 import { getDashboardActivity } from '../utils/dashboardActivity';
@@ -135,10 +135,10 @@ export default function Dashboard({
 
   useEffect(() => {
     const controller = new AbortController();
-    async function fetchPrayerTimes() {
+    async function fetchTokyoPrayerTimes() {
       try {
         const response = await fetch(
-          `https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(prayerCity)}&country=Japan&method=2`,
+          'https://api.aladhan.com/v1/timingsByCity?city=Tokyo&country=Japan&method=2',
           { signal: controller.signal },
         );
         if (!response.ok) throw new Error('Prayer times API request failed');
@@ -157,15 +157,15 @@ export default function Dashboard({
         ]);
       } catch (error) {
         if (!controller.signal.aborted) {
-          console.error(`Error fetching ${prayerCity} prayer times:`, error);
+          console.error('Error fetching Tokyo prayer times:', error);
           setPrayerTimes([]);
         }
       }
     }
 
-    fetchPrayerTimes();
+    fetchTokyoPrayerTimes();
     return () => controller.abort();
-  }, [japanDateKey, prayerCity]);
+  }, [japanDateKey]);
 
   // --- Dynamic Budget Calculations ---
   const budgetRemaining = budgetTotal - budgetSpent;
@@ -214,12 +214,6 @@ export default function Dashboard({
     <div className="dashboard">
       {/* Header Context */}
       <section className="dashboard__intro">
-        <img
-          className="dashboard__intro-image"
-          src="/images/kyoto-arashiyama-bamboo.jpg"
-          alt=""
-          fetchPriority="high"
-        />
         <div className="dashboard__intro-content">
           <span className="dashboard__greeting">
             Assalamu Alaikum
@@ -231,14 +225,6 @@ export default function Dashboard({
             {destinationLabel} · {tripDayCount} {tripDayCount === 1 ? 'day' : 'days'} · {formatTripDate(tripStartDate)} – {formatTripDate(tripEndDate)}
           </p>
         </div>
-        <a
-          className="dashboard__intro-credit"
-          href="https://commons.wikimedia.org/wiki/File:Bamboo_Forest,_Arashiyama,_Kyoto,_Japan.jpg"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Photo: Basile Morin · CC BY-SA 4.0
-        </a>
       </section>
 
       {/* Bento Highlights */}
@@ -282,12 +268,12 @@ export default function Dashboard({
 
             <div className="dashboard__mosque-location">
               <MapPin className="dashboard__location-icon" />
-              {prayerCity === 'Tokyo' ? 'Tokyo Camii Mosque' : `${prayerCity} Prayer Times`}
+              Tokyo Camii Mosque
             </div>
           </div>
         </article>
 
-        {/* Budget Progress Card with Dynamic Color Alerts */}
+        {/* Budget Progress Card */}
         <article
           onClick={onOpenBudgetAnalysis}
           className="dashboard__card"
@@ -299,9 +285,7 @@ export default function Dashboard({
                 Trip Budget
               </h3>
             </div>
-            <span className={statusBadgeClass}>
-              {budgetStatusText}
-            </span>
+            <span className="dashboard__budget-status">Japan</span>
           </div>
 
           <div className="dashboard__budget-details">
@@ -310,20 +294,20 @@ export default function Dashboard({
               <span className="dashboard__budget-subtitle">/ ¥{budgetTotal.toLocaleString()} spent</span>
             </div>
 
-            {/* Dynamic Progress Bar Color */}
+            {/* Progress Bar */}
             <div className="dashboard__progress-track">
               <div
-                className={progressColorClass}
+                className="dashboard__progress-value"
                 style={{ width: `${budgetPercent}%` }}
               ></div>
             </div>
 
             <div
-              className={`dashboard__budget-summary ${isBudgetOver || isBudgetDanger ? 'dashboard__budget-summary--over' : ''}`}
-              role={isBudgetOver ? 'alert' : undefined}
+              className={`dashboard__budget-summary ${budgetRemaining < 0 ? 'dashboard__budget-summary--over' : ''}`}
+              role={budgetRemaining < 0 ? 'alert' : undefined}
             >
-              <span>{isBudgetOver
-                ? `Over budget by ¥${Math.abs(budgetRemaining).toLocaleString()}`
+              <span>{budgetRemaining < 0
+                ? `Over by ¥${Math.abs(budgetRemaining).toLocaleString()}`
                 : `¥${budgetRemaining.toLocaleString()} remaining`}</span>
               <span>{budgetPercent}% used</span>
             </div>
@@ -387,87 +371,6 @@ export default function Dashboard({
           </div>
         </div>
       </article>
-
-      {/* JAPAN EVENTS & CULTURAL HAPPENINGS SECTION */}
-      <section className="dashboard__events-section">
-        <header className="dashboard__events-header">
-          <div className="dashboard__events-title-wrap">
-            <span className="dashboard__events-eyebrow">
-              <Flame className="w-3.5 h-3.5 inline mr-1" /> What’s On in Japan
-            </span>
-            <h3 className="dashboard__events-title">
-              Seasonal Events & Cultural Festivals
-            </h3>
-          </div>
-
-          {/* Category Filter Bar */}
-          <div className="dashboard__events-filter-bar">
-            {(['All', 'Festival', 'Halal Food', 'Illumination', 'Culture'] as const).map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedEventCategory(cat)}
-                className={`dashboard__events-filter-btn ${selectedEventCategory === cat ? 'dashboard__events-filter-btn--active' : ''}`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-        </header>
-
-        <div className="dashboard__events-grid">
-          {filteredEvents.map((event) => {
-            const isAdded = addedEventIds.has(event.id);
-            return (
-              <article key={event.id} className="dashboard__event-card">
-                <div>
-                  <div className="dashboard__event-top">
-                    <span className={`dashboard__event-tag ${event.isFree ? 'dashboard__event-tag--free' : ''}`}>
-                      {event.category} · {event.isFree ? 'Free Admission' : 'Ticketed'}
-                    </span>
-                    <span className="dashboard__event-kanji">{event.japaneseTitle}</span>
-                  </div>
-
-                  <h4 className="dashboard__event-name">{event.title}</h4>
-
-                  <div className="dashboard__event-date-loc">
-                    <span><Calendar className="w-3.5 h-3.5 text-[#d92638] shrink-0" /> {event.dateRange}</span>
-                    <span><MapPin className="w-3.5 h-3.5 text-zinc-400 shrink-0" /> {event.location}, {event.city}</span>
-                  </div>
-
-                  <p className="dashboard__event-desc">{event.description}</p>
-                </div>
-
-                <div className="dashboard__event-footer">
-                  <button
-                    type="button"
-                    onClick={() => toggleAddEvent(event.id)}
-                    className="dashboard__event-add-btn"
-                  >
-                    {isAdded ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" /> Saved to Plans
-                      </>
-                    ) : (
-                      <>
-                        <Plus className="w-3.5 h-3.5" /> Save to Itinerary
-                      </>
-                    )}
-                  </button>
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${event.title} ${event.location}`)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="dashboard__event-map-btn"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 text-zinc-500" /> View Map
-                  </a>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </section>
     </div>
   );
 }

@@ -5,16 +5,7 @@
 }
 
 .dashboard__intro {
-  @apply relative flex min-h-56 flex-col justify-end gap-1 overflow-hidden rounded-3xl bg-slate-900 p-6 sm:min-h-64 sm:p-8;
-}
-
-.dashboard__intro::after {
-  content: "";
-  @apply absolute inset-0 bg-linear-to-t from-slate-950/85 via-slate-950/25 to-slate-950/10;
-}
-
-.dashboard__intro-image {
-  @apply absolute inset-0 h-full w-full object-cover;
+  @apply flex min-h-56 flex-col justify-end gap-1 overflow-hidden rounded-3xl bg-emerald-950 p-6 sm:min-h-64 sm:p-8;
 }
 
 .dashboard__intro-content {
@@ -38,15 +29,15 @@
 }
 
 .dashboard__greeting {
-  @apply text-xs font-black uppercase tracking-[0.18em] text-[#d92638];
+  @apply text-xs font-semibold uppercase tracking-widest text-emerald-700;
 }
 
 .dashboard__name {
-  @apply text-2xl sm:text-3xl font-black text-zinc-900 tracking-tight;
+  @apply text-3xl font-extrabold text-slate-800 tracking-tight;
 }
 
 .dashboard__location {
-  @apply text-xs text-zinc-500 font-semibold;
+  @apply text-xs text-slate-500 font-medium;
 }
 
 .dashboard__highlights {
@@ -54,7 +45,7 @@
 }
 
 .dashboard__card {
-  @apply cursor-pointer bg-white rounded-3xl p-6 shadow-sm border border-zinc-200/80 flex flex-col justify-between transition-all duration-300 hover:shadow-md hover:-translate-y-0.5;
+  @apply cursor-pointer bg-white rounded-3xl p-6 shadow-sm border border-slate-100 flex flex-col justify-between transition-all duration-300 hover:shadow-md hover:-translate-y-0.5;
 }
 
 .dashboard__prayer-card {
@@ -62,7 +53,7 @@
 }
 
 .dashboard__mosque-flourish {
-  @apply absolute -top-4 -right-4 text-red-900/5 transform transition-transform duration-500 pointer-events-none;
+  @apply absolute -top-4 -right-4 text-emerald-900/5 transform transition-transform duration-500 pointer-events-none;
 }
 
 .dashboard__prayer-card:hover .dashboard__mosque-flourish {
@@ -74,11 +65,11 @@
 }
 
 .dashboard__icon--prayer {
-  @apply w-5 h-5 text-[#d92638];
+  @apply w-5 h-5 text-emerald-700;
 }
 
 .dashboard__eyebrow {
-  @apply text-[11px] font-extrabold text-zinc-400 uppercase tracking-widest;
+  @apply text-xs font-bold text-slate-400 uppercase tracking-widest;
 }
 
 .dashboard__prayer-details {
@@ -86,7 +77,7 @@
 }
 
 .dashboard__prayer-name {
-  @apply text-xl font-black text-zinc-900 mb-1;
+  @apply text-xl font-bold text-slate-800 mb-1;
 }
 
 .dashboard__time-row {
@@ -94,27 +85,27 @@
 }
 
 .dashboard__prayer-time {
-  @apply text-4xl tracking-tight text-[#d92638] font-black;
+  @apply text-4xl tracking-tight text-emerald-700 font-black;
 }
 
 .dashboard__period {
-  @apply text-sm text-zinc-500 font-bold;
+  @apply text-sm text-slate-500 font-semibold;
 }
 
 .dashboard__countdown {
-  @apply mt-2 text-xs text-[#d92638] font-black;
+  @apply mt-2 text-xs text-emerald-600 font-bold;
 }
 
 .dashboard__prayer-clock {
-  @apply mt-1 text-[10px] text-zinc-500 font-medium;
+  @apply mt-1 text-[10px] text-slate-500 font-medium;
 }
 
 .dashboard__mosque-location {
-  @apply mt-4 inline-flex items-center gap-1.5 bg-zinc-50 text-xs font-semibold text-zinc-700 w-fit px-3 py-1.5 rounded-full hover:bg-zinc-100 transition-colors border border-zinc-200/80;
+  @apply mt-4 inline-flex items-center gap-1.5 bg-slate-50 text-xs text-slate-600 w-fit px-3 py-1.5 rounded-full hover:bg-slate-100 transition-colors border border-slate-100;
 }
 
 .dashboard__location-icon {
-  @apply w-3.5 h-3.5 text-[#d92638];
+  @apply w-3.5 h-3.5 text-emerald-600;
 }
 
 .dashboard__budget-heading {
@@ -126,20 +117,11 @@
 }
 
 .dashboard__budget-icon {
-  @apply w-5 h-5 text-[#d92638];
+  @apply w-5 h-5 text-amber-600;
 }
 
-/* Dynamic Budget Badges */
-.dashboard__budget-status--normal {
-  @apply text-[10px] font-black text-zinc-700 bg-zinc-100 border border-zinc-200 px-2.5 py-1 rounded-full uppercase tracking-wider;
-}
-
-.dashboard__budget-status--warning {
-  @apply text-[10px] font-black text-amber-900 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-full uppercase tracking-wider;
-}
-
-.dashboard__budget-status--danger {
-  @apply text-[10px] font-black text-white bg-[#d92638] border border-red-700 px-2.5 py-1 rounded-full uppercase tracking-wider animate-pulse shadow-sm;
+.dashboard__budget-status {
+  @apply text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-100 px-2.5 py-1 rounded-full uppercase tracking-wider;
 }
 
 .dashboard__budget-details {
@@ -151,56 +133,39 @@
 }
 
 .dashboard__budget-total {
-  @apply text-3xl font-black text-zinc-900;
+  @apply text-3xl font-black text-slate-800;
 }
 
 .dashboard__budget-subtitle {
-  @apply text-xs text-zinc-500 font-medium;
+  @apply text-xs text-slate-500 font-medium;
 }
 
 .dashboard__progress-track {
-  @apply w-full bg-zinc-100 h-2.5 rounded-full mb-3 overflow-hidden shadow-inner;
+  @apply w-full bg-slate-100 h-2.5 rounded-full mb-3 overflow-hidden shadow-inner;
 }
 
-/* Dynamic Budget Progress Values */
-.dashboard__progress-value--normal {
-  @apply bg-zinc-800 h-full rounded-full transition-all duration-500;
-}
-
-.dashboard__progress-value--warning {
-  @apply bg-amber-500 h-full rounded-full transition-all duration-500;
-}
-
-.dashboard__progress-value--danger {
-  @apply bg-[#d92638] h-full rounded-full transition-all duration-500 animate-pulse;
+.dashboard__progress-value {
+  @apply bg-emerald-600 h-full rounded-full transition-all duration-500;
 }
 
 .dashboard__budget-summary {
-  @apply text-xs text-zinc-500 flex justify-between font-bold;
+  @apply text-xs text-slate-500 flex justify-between font-bold;
 }
 
 .dashboard__budget-summary--over {
-  @apply text-[#d92638] font-black;
+  @apply text-rose-700;
 }
 
 .dashboard__next-up {
-  @apply bg-white rounded-3xl shadow-sm border border-zinc-200/80 flex flex-col overflow-hidden transition-all duration-300 hover:shadow-md;
+  @apply bg-white rounded-3xl shadow-sm border border-slate-100 flex flex-col overflow-hidden transition-all duration-300 hover:shadow-md;
 }
 
 .dashboard__image-banner {
-  @apply h-48 bg-gradient-to-br from-zinc-900 via-zinc-800 to-red-950 relative w-full overflow-hidden;
-}
-
-.dashboard__image {
-  @apply w-full h-full object-cover transform transition-transform duration-700;
-}
-
-.dashboard__image-banner:hover .dashboard__image {
-  @apply scale-105;
+  @apply h-48 bg-linear-to-br from-emerald-950 via-emerald-800 to-slate-700 relative w-full overflow-hidden;
 }
 
 .dashboard__image-shade {
-  @apply absolute inset-0 bg-gradient-to-t from-zinc-950/85 via-transparent to-transparent;
+  @apply absolute inset-0 bg-linear-to-t from-slate-950/85 via-transparent to-transparent;
 }
 
 .dashboard__next-up-pin {
@@ -212,11 +177,11 @@
 }
 
 .dashboard__certification {
-  @apply bg-[#d92638] text-white text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-sm uppercase tracking-wide;
+  @apply bg-emerald-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-sm uppercase tracking-wide;
 }
 
 .dashboard__certification-icon {
-  @apply w-3.5 h-3.5 text-white;
+  @apply w-3.5 h-3.5 text-emerald-100;
 }
 
 .dashboard__activity-time {
@@ -228,19 +193,19 @@
 }
 
 .dashboard__activity-label {
-  @apply text-xs font-bold text-zinc-400 uppercase tracking-widest mb-1;
+  @apply text-xs font-bold text-slate-400 uppercase tracking-widest mb-1;
 }
 
 .dashboard__activity-title {
-  @apply text-xl font-bold text-zinc-900 leading-tight;
+  @apply text-xl font-bold text-slate-800 leading-tight;
 }
 
 .dashboard__activity-description {
-  @apply text-xs text-zinc-500 mt-2 leading-relaxed;
+  @apply text-xs text-slate-500 mt-2 leading-relaxed;
 }
 
 .dashboard__activity-schedule-note {
-  @apply mt-2 text-[10px] font-bold text-[#d92638];
+  @apply mt-2 text-[10px] font-semibold text-emerald-700;
 }
 
 .dashboard__activity-actions {
@@ -248,15 +213,15 @@
 }
 
 .dashboard__directions-button {
-  @apply grow bg-[#d92638] hover:bg-[#b81d2e] text-white font-bold py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 active:scale-[0.98] shadow-md text-xs uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-60;
+  @apply grow bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 active:scale-[0.98] shadow-md text-xs uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-60;
 }
 
 .dashboard__contact-button {
-  @apply w-12 h-12 border border-zinc-200 flex items-center justify-center rounded-xl text-zinc-700 hover:bg-zinc-50 transition-colors active:scale-[0.98];
+  @apply w-12 h-12 border border-slate-200 flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-50 transition-colors active:scale-[0.98];
 }
 
 .dashboard__contact-icon {
-  @apply w-4 h-4 text-[#d92638];
+  @apply w-4 h-4 text-emerald-700;
 }
 
 .dashboard__directions-feedback-icon {

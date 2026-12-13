@@ -21,10 +21,6 @@ export interface GooglePlace {
     startPrice?: { currencyCode?: string; units?: string; nanos?: number };
     endPrice?: { currencyCode?: string; units?: string; nanos?: number };
   };
-  photos?: Array<{
-    name: string;
-    authorAttributions?: Array<{ displayName?: string; uri?: string }>;
-  }>;
 }
 
 interface GooglePlaceSearchResponse {
@@ -203,10 +199,6 @@ class ApiService {
     }
 
     return data;
-  }
-
-  public getPlacePhotoUrl(photoName: string): string {
-    return getApiUrl(`/api/google/photos?name=${encodeURIComponent(photoName)}`);
   }
 
   public async fetchTransitRoutes(

@@ -663,7 +663,6 @@ const googlePlacesSearchFields = [
   'places.formattedAddress',
   'places.location',
   'places.googleMapsUri',
-  'places.photos',
 ].join(',');
 const googlePlaceDetailFields = [
   'id',
@@ -679,7 +678,6 @@ const googlePlaceDetailFields = [
   'currentOpeningHours',
   'priceLevel',
   'priceRange',
-  'photos',
 ].join(',');
 
 function googlePlacesApiKey(response) {
@@ -892,41 +890,6 @@ app.get('/api/google/places/:placeId', async (request, response) => {
   } catch (error) {
     console.error('Google Places details request failed:', error);
     response.status(502).json({ error: 'Google Place details are temporarily unavailable.' });
-  }
-});
-
-app.get('/api/google/photos', async (request, response) => {
-  const apiKey = googlePlacesApiKey(response);
-  if (!apiKey) return;
-  const photoName = request.query.name;
-  if (
-    typeof photoName !== 'string' ||
-    !/^places\/[A-Za-z0-9_-]+\/photos\/[A-Za-z0-9_-]+$/.test(photoName)
-  ) {
-    response.status(400).json({ error: 'Google place photo reference is invalid.' });
-    return;
-  }
-
-  try {
-    const mediaUrl = new URL(`https://places.googleapis.com/v1/${photoName}/media`);
-    mediaUrl.searchParams.set('maxWidthPx', '1200');
-    mediaUrl.searchParams.set('skipHttpRedirect', 'true');
-    mediaUrl.searchParams.set('key', apiKey);
-    const upstream = await fetch(mediaUrl, { signal: AbortSignal.timeout(15_000) });
-    if (!upstream.ok) {
-      googlePlacesError(response, upstream, 'photo');
-      return;
-    }
-
-    const media = await upstream.json();
-    if (typeof media.photoUri !== 'string' || !media.photoUri.startsWith('https://')) {
-      throw new Error('Google Places returned an invalid photo URI.');
-    }
-    response.redirect(302, media.photoUri);
-
-  } catch (error) {
-    console.error('Google Places photo request failed:', error);
-    response.status(502).json({ error: 'Google Place photo is temporarily unavailable.' });
   }
 });
 
