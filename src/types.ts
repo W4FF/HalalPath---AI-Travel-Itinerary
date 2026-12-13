@@ -8,6 +8,8 @@ export interface Place {
   latitude?: number;
   longitude?: number;
   city: string;
+  imageUrl?: string;
+  imageAttributions?: Array<{ displayName?: string; uri?: string }>;
   googleMapsUri?: string;
   websiteUrl?: string;
   description: string;

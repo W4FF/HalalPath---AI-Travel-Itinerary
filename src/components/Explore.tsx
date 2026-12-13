@@ -259,8 +259,6 @@ function mapGooglePlace(place: GooglePlace): Place {
     latitude: place.location?.latitude,
     longitude: place.location?.longitude,
     city: locationName.split(',').slice(-2, -1)[0]?.trim() || 'Japan',
-    imageUrl: place.photos?.[0]?.name ? api.getPlacePhotoUrl(place.photos[0].name) : '',
-    imageAttributions: place.photos?.[0]?.authorAttributions,
     googleMapsUri: place.googleMapsUri,
     websiteUrl: place.websiteUri,
     description,
@@ -303,7 +301,6 @@ export default function Explore({
 }: ExploreProps) {
   const [searchLocation, setSearchLocation] = useState(focusPrefecture);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchLocation, setSearchLocation] = useState(focusPrefecture);
   const [selectedCategory, setSelectedCategory] = useState<'All' | 'Landmark' | 'Restaurant' | 'Mosque' | 'Entertainment'>('All');
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -313,7 +310,6 @@ export default function Explore({
   const [priceRangeStorageError, setPriceRangeStorageError] = useState('');
   const [placeDetailsLoading, setPlaceDetailsLoading] = useState(false);
   const [placeDetailsError, setPlaceDetailsError] = useState('');
-  const [priceRangeStorageError, setPriceRangeStorageError] = useState('');
   const [priceRanges, setPriceRanges] = useState<Record<string, PriceRange>>(() => {
     if (typeof window === 'undefined') return {};
     try {
@@ -410,20 +406,13 @@ export default function Explore({
       .then((details) => {
         const detailedPlace = mapGooglePlace(details);
         const summary = details.editorialSummary?.text?.trim();
-        const openingHours = details.regularOpeningHours?.weekdayDescriptions?.join('\n')
-          || 'Opening hours not listed';
         setSelectedPlace((current) => current?.id === placeId ? {
           ...current,
           ...detailedPlace,
-          detailedDescription: summary || current.detailedDescription,
+          detailedDescription: summary || details.formattedAddress || current.detailedDescription,
           description: summary || current.description,
-          openingHours,
-          isOpenNow: details.currentOpeningHours?.openNow,
-          imageUrl: details.photos?.[0]?.name ? api.getPlacePhotoUrl(details.photos[0].name) : current.imageUrl,
-          imageAttributions: details.photos?.[0]?.authorAttributions ?? current.imageAttributions,
           googleMapsUri: details.googleMapsUri || current.googleMapsUri,
           websiteUrl: details.websiteUri || current.websiteUrl,
-          detailedDescription: details.editorialSummary?.text || details.formattedAddress || current.description,
           openingHours: details.regularOpeningHours?.weekdayDescriptions?.join('\n')
             || details.currentOpeningHours?.weekdayDescriptions?.join('\n')
             || 'Opening hours not listed on Google Maps',
@@ -1012,7 +1001,6 @@ export default function Explore({
             {/* Castle card - first (span-2 in desktop grid) */}
             {filteredPlaces.map((place, index) => {
               const isFirst = index === 0 && selectedCategory === 'All';
-              const fallbackPhoto = fallbackPlacePhotos[place.category];
               return (
                 <div
                   key={place.id}
@@ -1026,13 +1014,6 @@ export default function Explore({
                       <img
                         src={place.imageUrl}
                         alt={place.name}
-                        className="explore__place-card-image"
-                        loading="lazy"
-                      />
-                    ) : fallbackPhoto ? (
-                      <img
-                        src={fallbackPhoto.src}
-                        alt={fallbackPhoto.description}
                         className="explore__place-card-image"
                         loading="lazy"
                       />
@@ -1058,16 +1039,6 @@ export default function Explore({
                           </React.Fragment>
                         ))}
                       </span>
-                    ) : fallbackPhoto ? (
-                      <a
-                        className="explore__photo-attribution"
-                        href={fallbackPhoto.source}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        Illustrative photo · {fallbackPhoto.credit}
-                      </a>
                     ) : null}
                     <div className="explore__place-card-caption">
                       {/* DISTINCTIVE BADGES */}
