@@ -16,6 +16,10 @@ export interface GooglePlace {
     openNow?: boolean;
     weekdayDescriptions?: string[];
   };
+  photos?: Array<{
+    name?: string;
+    authorAttributions?: Array<{ displayName?: string; uri?: string }>;
+  }>;
   priceLevel?: 'PRICE_LEVEL_FREE' | 'PRICE_LEVEL_INEXPENSIVE' | 'PRICE_LEVEL_MODERATE' | 'PRICE_LEVEL_EXPENSIVE' | 'PRICE_LEVEL_VERY_EXPENSIVE';
   priceRange?: {
     startPrice?: { currencyCode?: string; units?: string; nanos?: number };
@@ -199,6 +203,11 @@ class ApiService {
     }
 
     return data;
+  }
+
+  public getPlacePhotoUrl(photoName: string): string {
+    const query = new URLSearchParams({ name: photoName });
+    return getApiUrl(`${this.baseUrl}/photo?${query.toString()}`);
   }
 
   public async fetchTransitRoutes(

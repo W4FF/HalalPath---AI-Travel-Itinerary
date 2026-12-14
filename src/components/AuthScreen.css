@@ -2,7 +2,7 @@
 
 .auth-page {
   @apply min-h-screen flex items-center justify-center px-5 py-10 bg-[#fafafa] text-zinc-900;
-  background-image: radial-gradient(circle at 15% 15%, rgb(217 38 56 / 6%), transparent 32%), radial-gradient(circle at 85% 85%, rgb(24, 24, 27 / 3%), transparent 30%);
+  background-image: radial-gradient(circle at 15% 15%, rgb(4 120 87 / 6%), transparent 32%), radial-gradient(circle at 85% 85%, rgb(24, 24, 27 / 3%), transparent 30%);
 }
 
 .auth-card {
@@ -10,11 +10,11 @@
 }
 
 .auth-brand {
-  @apply flex items-center gap-2 text-lg font-black text-[#d92638] tracking-tight;
+  @apply flex items-center gap-2 text-lg font-black text-emerald-700 tracking-tight;
 }
 
 .auth-brand__mark {
-  @apply grid place-items-center w-9 h-9 rounded-xl bg-red-50 text-[#d92638];
+  @apply grid place-items-center w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700;
 }
 
 .auth-brand__mark svg {
@@ -26,11 +26,11 @@
 }
 
 .auth-welcome__art {
-  @apply relative mx-auto mb-7 grid place-items-center w-32 h-32 rounded-full bg-red-50 text-[#d92638];
+  @apply relative mx-auto mb-7 grid place-items-center w-32 h-32 rounded-full bg-emerald-50 text-emerald-700;
 }
 
 .auth-welcome__art > span:first-child {
-  @apply grid place-items-center w-16 h-16 rounded-2xl bg-white shadow-md border border-red-100;
+  @apply grid place-items-center w-16 h-16 rounded-2xl bg-white shadow-md border border-emerald-100;
 }
 
 .auth-welcome__art svg {
@@ -38,11 +38,11 @@
 }
 
 .auth-welcome__orbit {
-  @apply absolute -right-1 top-4 w-3.5 h-3.5 rounded-full bg-[#d92638] ring-4 ring-white;
+  @apply absolute -right-1 top-4 w-3.5 h-3.5 rounded-full bg-emerald-600 ring-4 ring-white;
 }
 
 .auth-eyebrow {
-  @apply mb-2 text-[11px] font-black uppercase tracking-[0.18em] text-[#d92638];
+  @apply mb-2 text-[11px] font-black uppercase tracking-[0.18em] text-emerald-700;
 }
 
 .auth-form-wrap .auth-eyebrow {
@@ -72,7 +72,7 @@
 }
 
 .auth-primary-button {
-  @apply bg-[#d92638] text-white shadow-md shadow-red-900/15 hover:bg-[#b81d2e] active:scale-[0.99];
+  @apply bg-emerald-700 text-white shadow-md shadow-emerald-900/15 hover:bg-emerald-800 active:scale-[0.99];
 }
 
 .auth-secondary-button {
@@ -84,11 +84,11 @@
 }
 
 .auth-privacy-note svg {
-  @apply w-4 h-4 text-[#d92638];
+  @apply w-4 h-4 text-emerald-700;
 }
 
 .auth-back-button {
-  @apply inline-flex items-center gap-1.5 text-xs font-bold text-zinc-500 hover:text-[#d92638];
+  @apply inline-flex items-center gap-1.5 text-xs font-bold text-zinc-500 hover:text-emerald-700;
 }
 
 .auth-back-button svg {
@@ -104,7 +104,7 @@
 }
 
 .auth-form input {
-  @apply min-h-12 w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-xs sm:text-sm font-medium text-zinc-800 outline-none transition focus:border-[#d92638] focus:ring-2 focus:ring-red-500/10 placeholder:text-zinc-400;
+  @apply min-h-12 w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-xs sm:text-sm font-medium text-zinc-800 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/10 placeholder:text-zinc-400;
 }
 
 .auth-form .auth-remember {
@@ -112,11 +112,11 @@
 }
 
 .auth-form .auth-remember input {
-  @apply h-4 min-h-0 w-4 accent-[#d92638];
+  @apply h-4 min-h-0 w-4 accent-emerald-700;
 }
 
 .auth-inline-link {
-  @apply self-end -mt-2 text-xs font-bold text-[#d92638] hover:underline;
+  @apply self-end -mt-2 text-xs font-bold text-emerald-700 hover:underline;
 }
 
 .auth-error {
@@ -132,7 +132,7 @@
 }
 
 .auth-mode-switch button {
-  @apply font-bold text-[#d92638] hover:underline;
+  @apply font-bold text-emerald-700 hover:underline;
 }
 
 .auth-terms-note {

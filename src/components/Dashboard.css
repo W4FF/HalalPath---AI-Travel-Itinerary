@@ -246,7 +246,7 @@
 }
 
 .dashboard__events-eyebrow {
-  @apply text-[11px] font-black uppercase tracking-[0.18em] text-[#d92638];
+  @apply text-[11px] font-black uppercase tracking-[0.18em] text-emerald-700;
 }
 
 .dashboard__events-title {
@@ -262,7 +262,7 @@
 }
 
 .dashboard__events-filter-btn--active {
-  @apply border-[#d92638] bg-[#d92638] text-white shadow-xs;
+  @apply border-emerald-700 bg-emerald-700 text-white shadow-xs;
 }
 
 .dashboard__events-grid {
@@ -278,7 +278,7 @@
 }
 
 .dashboard__event-tag {
-  @apply inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-red-50 text-[#d92638] border border-red-100;
+  @apply inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-100;
 }
 
 .dashboard__event-tag--free {
@@ -310,7 +310,7 @@
 }
 
 .dashboard__event-add-btn {
-  @apply rounded-xl bg-zinc-900 hover:bg-[#d92638] text-white px-3.5 py-2 text-xs font-bold transition flex items-center gap-1.5 shadow-xs active:scale-95;
+  @apply rounded-xl bg-zinc-900 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-bold transition flex items-center gap-1.5 shadow-xs active:scale-95;
 }
 
 .dashboard__event-map-btn {

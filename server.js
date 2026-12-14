@@ -663,6 +663,7 @@ const googlePlacesSearchFields = [
   'places.formattedAddress',
   'places.location',
   'places.googleMapsUri',
+  'places.photos',
 ].join(',');
 const googlePlaceDetailFields = [
   'id',
@@ -678,6 +679,7 @@ const googlePlaceDetailFields = [
   'currentOpeningHours',
   'priceLevel',
   'priceRange',
+  'photos',
 ].join(',');
 
 function googlePlacesApiKey(response) {
@@ -861,6 +863,45 @@ app.post('/api/google/places/nearby-prayer', async (request, response) => {
       return;
     }
     response.status(502).json({ error: 'Nearby mosque and prayer place search is temporarily unavailable.' });
+  }
+});
+
+app.get('/api/google/places/photo', async (request, response) => {
+  const apiKey = googlePlacesApiKey(response);
+  if (!apiKey) return;
+
+  const photoName = request.query.name;
+  if (
+    typeof photoName !== 'string'
+    || !/^places\/[A-Za-z0-9_-]{1,200}\/photos\/[A-Za-z0-9_-]{1,1000}$/.test(photoName)
+  ) {
+    response.status(400).json({ error: 'Google Place photo reference is invalid.' });
+    return;
+  }
+
+  try {
+    const upstream = await fetch(
+      `https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=1000&key=${encodeURIComponent(apiKey)}`,
+      { signal: AbortSignal.timeout(15_000) },
+    );
+    if (!upstream.ok) {
+      googlePlacesError(response, upstream, 'photo');
+      return;
+    }
+
+    const contentType = upstream.headers.get('content-type');
+    if (!contentType?.startsWith('image/')) {
+      response.status(502).json({ error: 'Google Places returned an invalid photo response.' });
+      return;
+    }
+
+    response.set('Content-Type', contentType);
+    response.set('Cache-Control', 'public, max-age=86400');
+    response.set('X-Content-Type-Options', 'nosniff');
+    response.send(Buffer.from(await upstream.arrayBuffer()));
+  } catch (error) {
+    console.error('Google Place photo request failed:', error);
+    response.status(502).json({ error: 'Google Place photo is temporarily unavailable.' });
   }
 });
 

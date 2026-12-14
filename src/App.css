@@ -34,7 +34,7 @@
 }
 
 .app-icon-button--notifications-enabled {
-  @apply text-[#d92638];
+  @apply text-emerald-700;
 }
 
 .app-icon-button--notifications-muted {
@@ -42,7 +42,7 @@
 }
 
 .app-brand {
-  @apply font-headline text-xl font-black text-[#d92638] tracking-tight flex items-center gap-1.5;
+  @apply font-headline text-xl font-black text-emerald-700 tracking-tight flex items-center gap-1.5;
 }
 
 .app-icon {
@@ -50,7 +50,7 @@
 }
 
 .notification-dot {
-  @apply absolute top-2 right-2 w-2 h-2 bg-[#d92638] rounded-full;
+  @apply absolute top-2 right-2 w-2 h-2 bg-emerald-600 rounded-full;
 }
 
 .auth-loading {
@@ -58,7 +58,7 @@
 }
 
 .auth-loading__icon {
-  @apply h-8 w-8 animate-spin text-[#d92638];
+  @apply h-8 w-8 animate-spin text-emerald-700;
 }
 
 .auth-loading__error {
@@ -66,7 +66,7 @@
 }
 
 .auth-loading__retry {
-  @apply rounded-xl bg-[#d92638] px-5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-[#b81d2e] transition;
+  @apply rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-800 transition;
 }
 
 .app-toast {
@@ -74,7 +74,7 @@
 }
 
 .app-toast__icon {
-  @apply w-4 h-4 text-[#d92638];
+  @apply w-4 h-4 text-emerald-400;
 }
 
 .sidebar-overlay {
@@ -92,7 +92,7 @@
 }
 
 .sidebar-title {
-  @apply font-black text-lg text-[#d92638];
+  @apply font-black text-lg text-emerald-700;
 }
 
 .sidebar-close {
@@ -100,7 +100,7 @@
 }
 
 .sidebar-icon {
-  @apply w-4 h-4 text-[#d92638];
+  @apply w-4 h-4 text-emerald-700;
 }
 
 .sidebar-links {
@@ -112,7 +112,7 @@
 }
 
 .sidebar-concept__title {
-  @apply text-[#d92638] font-bold text-xs;
+  @apply text-emerald-700 font-bold text-xs;
 }
 
 .sidebar-concept__description {
@@ -136,11 +136,11 @@
 }
 
 .assistant-fab {
-  @apply fixed bottom-24 right-5 bg-zinc-900 text-white p-3.5 rounded-2xl shadow-xl shadow-zinc-950/20 flex items-center gap-2 text-xs font-bold hover:bg-[#d92638] transition-all duration-300 z-40 border border-zinc-800;
+  @apply fixed bottom-24 right-5 bg-zinc-900 text-white p-3.5 rounded-2xl shadow-xl shadow-zinc-950/20 flex items-center gap-2 text-xs font-bold hover:bg-emerald-700 transition-all duration-300 z-40 border border-zinc-800;
 }
 
 .assistant-fab__icon {
-  @apply w-4 h-4 text-[#d92638];
+  @apply w-4 h-4 text-emerald-400;
 }
 
 .assistant-fab:hover .assistant-fab__icon {
@@ -160,11 +160,11 @@
 }
 
 .tab-button--active {
-  @apply bg-[#d92638]/10 text-[#d92638] font-black;
+  @apply bg-emerald-50 text-emerald-800 font-black;
 }
 
 .tab-button--inactive {
-  @apply text-zinc-500 hover:text-[#d92638];
+  @apply text-zinc-500 hover:text-emerald-700;
 }
 
 .tab-button__icon {

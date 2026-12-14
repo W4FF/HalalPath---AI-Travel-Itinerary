@@ -250,6 +250,7 @@ function mapGooglePlace(place: GooglePlace): Place {
     : /\bhalal\b/i.test(halalText)
       ? 'mentioned'
       : 'not-listed';
+  const photo = place.photos?.[0];
   return {
     id: place.id,
     name,
@@ -259,6 +260,8 @@ function mapGooglePlace(place: GooglePlace): Place {
     latitude: place.location?.latitude,
     longitude: place.location?.longitude,
     city: locationName.split(',').slice(-2, -1)[0]?.trim() || 'Japan',
+    ...(photo?.name ? { imageUrl: api.getPlacePhotoUrl(photo.name) } : {}),
+    ...(photo?.authorAttributions?.length ? { imageAttributions: photo.authorAttributions } : {}),
     googleMapsUri: place.googleMapsUri,
     websiteUrl: place.websiteUri,
     description,
@@ -556,6 +559,9 @@ export default function Explore({
                   src={selectedPlace.imageUrl}
                   alt={selectedPlace.name}
                   className="explore__hero-image"
+                  onError={(event) => {
+                    event.currentTarget.style.display = 'none';
+                  }}
                 />
               ) : (
                 <div className="explore__hero-placeholder" aria-hidden="true" />
@@ -1016,6 +1022,9 @@ export default function Explore({
                         alt={place.name}
                         className="explore__place-card-image"
                         loading="lazy"
+                        onError={(event) => {
+                          event.currentTarget.style.display = 'none';
+                        }}
                       />
                     ) : (
                       <div className="explore__place-card-placeholder" aria-hidden="true" />

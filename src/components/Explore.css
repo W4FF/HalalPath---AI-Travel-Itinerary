@@ -10,7 +10,7 @@
 .explore__icon { @apply w-5 h-5; }
 .explore__detail-brand { @apply font-bold text-base text-emerald-700 tracking-tight; }
 .explore__detail-content { @apply max-w-2xl mx-auto px-5 py-6 flex flex-col gap-6; }
-.explore__hero { @apply relative w-full h-[320px] md:h-[400px] overflow-hidden rounded-3xl shadow-md; }
+.explore__hero { @apply relative w-full h-[320px] md:h-[400px] overflow-hidden rounded-3xl shadow-md bg-linear-to-br from-emerald-900 via-emerald-700 to-amber-500; }
 .explore__hero-image { @apply w-full h-full object-cover; }
 .explore__hero-placeholder { @apply w-full h-full bg-linear-to-br from-emerald-900 via-emerald-700 to-amber-500; }
 .explore__hero-shade { @apply absolute inset-0 bg-linear-to-t from-slate-950/85 via-slate-950/20 to-transparent; }
@@ -107,7 +107,7 @@
 .explore__place-grid { @apply grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4; }
 .explore__place-card { @apply relative overflow-hidden rounded-3xl bg-white border border-slate-100 shadow-sm cursor-pointer transition-all duration-300 hover:shadow-md hover:-translate-y-0.5; }
 .explore__place-card--featured { @apply md:col-span-2 md:row-span-2; }
-.explore__place-card-image-wrap { @apply relative w-full h-48; }
+.explore__place-card-image-wrap { @apply relative w-full h-48 bg-linear-to-br from-emerald-900 via-emerald-700 to-amber-500; }
 .explore__place-card-image-wrap--featured { @apply h-64 sm:h-80 md:h-full; }
 .explore__place-card-image { @apply w-full h-full object-cover transition-transform duration-500; }
 .explore__place-card-placeholder { @apply w-full h-full bg-linear-to-br from-emerald-900 via-emerald-700 to-amber-500; }
