@@ -4,8 +4,7 @@ import { Activity } from '../types';
 import { requestAiSuggestions } from '../utils/aiService';
 import { addDaysToDate, formatTripDate, getTodayDateString } from '../utils/itineraryDate';
 import { logError } from '../utils/errorHandler';
-import { createLocalItineraryFallback } from '../utils/itineraryFallback';
-import { splitTripDestinations } from '../utils/tripDestinations';
+import { JAPAN_DESTINATIONS, splitTripDestinations } from '../utils/tripDestinations';
 import { api } from '../utils/apiService';
 import './TripSetup.css';
 
@@ -21,17 +20,6 @@ interface TripSetupProps {
     trip: { destination: string; startDate: string; endDate: string },
   ) => string | null;
 }
-
-const JAPAN_DESTINATIONS = [
-  'Tokyo',
-  'Kyoto',
-  'Osaka',
-  'Nara',
-  'Hokkaido',
-  'Okinawa',
-  'Hiroshima',
-  'Fukuoka',
-];
 
 const INTERESTS = [
   'Sightseeing',
@@ -73,10 +61,10 @@ export default function TripSetup({
   const [availableUntil, setAvailableUntil] = useState('18:00');
   const [suggestions, setSuggestions] = useState<Activity[]>([]);
   const [locationLookupStatus, setLocationLookupStatus] = useState('');
-  const [isUsingFallbackPlan, setIsUsingFallbackPlan] = useState(false);
   const [pendingActivities, setPendingActivities] = useState<Activity[]>([]);
   const [showReplaceConfirmation, setShowReplaceConfirmation] = useState(false);
   const [error, setError] = useState('');
+  const [canRetryPlan, setCanRetryPlan] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -181,12 +169,12 @@ export default function TripSetup({
     setLocationLookupStatus('');
   };
 
-  const generatePlan = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const generatePlan = async () => {
     if (isGenerating) return;
     const startMinutes = Number(availableFrom.slice(0, 2)) * 60 + Number(availableFrom.slice(3));
     const endMinutes = Number(availableUntil.slice(0, 2)) * 60 + Number(availableUntil.slice(3));
     if (endMinutes <= startMinutes) {
+      setCanRetryPlan(false);
       setError('Your end time needs to be later than your start time.');
       return;
     }
@@ -203,34 +191,10 @@ export default function TripSetup({
     ].join(' ');
 
     setError('');
+    setCanRetryPlan(false);
     setIsGenerating(true);
-    setSuggestions(createLocalItineraryFallback(message, {
-      location: `${selectedDestinations.join(', ')}, Japan`,
-      availableFrom,
-      availableUntil,
-      tripDays: tripDayCount,
-      interests,
-    }));
-    setIsUsingFallbackPlan(true);
+    setSuggestions([]);
     setLocationLookupStatus('');
-    if (
-      selectedDestinations.length === 1
-      && [
-        'tokyo',
-        'osaka',
-        'kyoto',
-        'hiroshima',
-        'hokkaido',
-        'nara',
-        'okinawa',
-        'fukuoka',
-      ].includes(
-        selectedDestinations[0].trim().toLowerCase(),
-      )
-    ) {
-      setIsGenerating(false);
-      return;
-    }
 
     try {
       const result = await requestAiSuggestions({
@@ -240,7 +204,7 @@ export default function TripSetup({
           budget: Number(dailyBudget),
           availableFrom,
           availableUntil,
-          location: `${selectedDestinations.join(', ')}, Japan`,
+          destination: `${selectedDestinations.join(', ')}, Japan`,
           planningMode: 'itinerary',
           tripDays: tripDayCount,
           interests,
@@ -249,10 +213,10 @@ export default function TripSetup({
 
       if (result.suggestions.length === 0) {
         setError('The AI came back without any place ideas this time. Try again, or switch up your tags.');
+        setCanRetryPlan(true);
         return;
       }
 
-      setIsUsingFallbackPlan(result.isFallback === true);
       const scheduledSuggestions = result.suggestions.map((activity, index) => ({
         ...activity,
         dayNumber: activity.dayNumber ?? Math.min(
@@ -317,16 +281,21 @@ export default function TripSetup({
           ? 'No map locations were found. Check that Google Places API (New) is enabled and GOOGLE_MAPS_API_KEY is configured; walking optimization needs coordinates.'
           : `${locatedCount} of ${locatedSuggestions.length} suggestions have map coordinates. For the others, choose a specific place from Explore or search before optimizing.`);
     } catch (requestError) {
-      setIsUsingFallbackPlan(false);
+      setSuggestions([]);
+      setLocationLookupStatus('');
+      setCanRetryPlan(true);
       logError('Failed to generate onboarding itinerary', requestError, 'TripSetup.generatePlan');
-      setError(requestError instanceof DOMException && requestError.name === 'TimeoutError'
-        ? 'That’s taking a little longer than usual. Give it another go in a moment.'
-        : requestError instanceof Error
-          ? requestError.message
-          : 'Couldn’t make your plan just now. Please try again.');
+      setError(requestError instanceof Error
+        ? requestError.message
+        : 'Couldn’t make your plan just now. Please try again.');
     } finally {
       setIsGenerating(false);
     }
+  };
+
+  const handleGeneratePlan = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void generatePlan();
   };
 
   return (
@@ -529,7 +498,7 @@ export default function TripSetup({
               <p>Pick whatever sounds good. We’ll put together a first draft across {selectedDestinations.join(', ')}.</p>
             </div>
 
-            <form className="trip-setup__ai-form" onSubmit={generatePlan}>
+            <form className="trip-setup__ai-form" onSubmit={handleGeneratePlan}>
               <fieldset className="trip-setup__interests">
                 <legend>Pick a few vibes</legend>
                 <div className="trip-setup__interest-chips">
@@ -625,6 +594,16 @@ export default function TripSetup({
               </div>
 
               {error && <p className="trip-setup__error" role="alert">{error}</p>}
+              {error && canRetryPlan && (
+                <button
+                  className="trip-setup__submit"
+                  type="button"
+                  disabled={isGenerating || isSaving}
+                  onClick={() => { void generatePlan(); }}
+                >
+                  Retry
+                </button>
+              )}
               <p className="trip-setup__generating-note">
                 Google Places searches for suggested stop locations so walking optimization can use map coordinates. These searches may incur Google Maps Platform charges.
               </p>
@@ -643,11 +622,6 @@ export default function TripSetup({
                       Your first draft
                     </p>
                     <h2>Here’s a little trip inspo</h2>
-                    {isGenerating && (
-                      <p className="trip-setup__generating-note" role="status">
-                        Quick starter ideas are ready while we tailor your plan.
-                      </p>
-                    )}
                   </div>
                   <span>{suggestions.length} ideas · 4–5 per day</span>
                 </div>
@@ -685,9 +659,7 @@ export default function TripSetup({
                   {!isSaving && <ArrowRight aria-hidden="true" />}
                 </button>
                 <p className="trip-setup__footnote">
-                  {isUsingFallbackPlan
-                    ? 'This sample plan isn’t live-checked. Double-check hours, prices, and halal status; you can edit everything anytime.'
-                    : 'Just a draft — you can edit places, times, and costs anytime.'}
+                  Just a draft — you can edit places, times, and costs anytime.
                 </p>
               </section>
             )}

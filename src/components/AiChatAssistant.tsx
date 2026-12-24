@@ -4,6 +4,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Check, GripVertical, PlusCircle, Send, S
 import { ChatMessage, Activity } from '../types';
 import { logError, safeSync } from '../utils/errorHandler';
 import { requestAiSuggestions } from '../utils/aiService';
+import { JAPAN_DESTINATIONS, splitTripDestinations } from '../utils/tripDestinations';
 
 function getTimeInputs(timeRange: string): [string, string] {
   const matches = [...timeRange.matchAll(/(\d{1,2}):(\d{2})\s*(AM|PM)?/gi)];
@@ -38,20 +39,31 @@ interface AiChatAssistantProps {
   tripDestination: string;
 }
 
+interface AiRequestContext {
+  budget?: number;
+  availableFrom?: string;
+  availableUntil?: string;
+  location: string;
+}
+
+interface PendingAiRequest {
+  message: string;
+  history: Array<{ sender: 'user' | 'ai'; text: string }>;
+  context: AiRequestContext;
+}
+
 export default function AiChatAssistant({
   onBack,
   onAddGeneratedActivities,
   tripDestination,
 }: AiChatAssistantProps) {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      sender: 'ai',
-      id: 'welcome',
-      text: 'I can suggest places for your itinerary. Tell me your budget, available time, and what you would like to do.',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    },
-  ]);
-
+  const [selectedRegion, setSelectedRegion] = useState(() => {
+    const tripRegions = splitTripDestinations(tripDestination);
+    return JAPAN_DESTINATIONS.find((region) =>
+      tripRegions.some((tripRegion) => tripRegion.toLowerCase() === region.toLowerCase()),
+    ) ?? '';
+  });
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
   const [showSuccessToast, setShowSuccessToast] = useState(false);
   const [budget, setBudget] = useState('5000');
@@ -61,42 +73,52 @@ export default function AiChatAssistant({
   const [suggestions, setSuggestions] = useState<Activity[]>([]);
   const [selectedSuggestionIds, setSelectedSuggestionIds] = useState<string[]>([]);
   const [suggestionsAdded, setSuggestionsAdded] = useState(false);
-  const [isUsingFallbackPlan, setIsUsingFallbackPlan] = useState(false);
   const [draggedSuggestionId, setDraggedSuggestionId] = useState<string | null>(null);
   const [plannerError, setPlannerError] = useState('');
+  const [requestError, setRequestError] = useState('');
+  const [failedRequest, setFailedRequest] = useState<PendingAiRequest | null>(null);
   const [isSending, setIsSending] = useState(false);
 
   const sendToConsultant = async (
     prompt: string,
-    context?: { budget: number; availableFrom: string; availableUntil: string },
+    context?: Omit<AiRequestContext, 'location'>,
+    retryRequest?: PendingAiRequest,
   ) => {
     const trimmedPrompt = prompt.trim();
     if (!trimmedPrompt || isSending) return;
+    if (!selectedRegion) {
+      setPlannerError('Choose a Japan region before asking for suggestions.');
+      return;
+    }
 
-    const userMessage: ChatMessage = {
-      id: `user-${Date.now()}`,
-      sender: 'user',
-      text: trimmedPrompt,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    const request: PendingAiRequest = retryRequest ?? {
+      message: trimmedPrompt,
+      history: messages.slice(-4).map(({ sender, text }) => ({ sender, text })),
+      context: {
+        ...context,
+        location: `${selectedRegion}, Japan`,
+      },
     };
 
-    setMessages((previous) => [...previous, userMessage]);
-    setInputText('');
+    if (!retryRequest) {
+      setMessages((previous) => [...previous, {
+        id: `user-${Date.now()}`,
+        sender: 'user',
+        text: trimmedPrompt,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      }]);
+      setInputText('');
+    }
     setSuggestions([]);
     setSelectedSuggestionIds([]);
     setSuggestionsAdded(false);
-    setIsUsingFallbackPlan(false);
+    setRequestError('');
+    setFailedRequest(null);
+    setPlannerError('');
     setIsSending(true);
 
     try {
-      const result = await requestAiSuggestions({
-        message: trimmedPrompt,
-        history: messages.slice(-10).map(({ sender, text }) => ({ sender, text })),
-        context: {
-          ...context,
-          location: tripDestination || 'Osaka, Japan',
-        },
-      });
+      const result = await requestAiSuggestions(request);
 
       setMessages((previous) => [
         ...previous,
@@ -109,19 +131,10 @@ export default function AiChatAssistant({
       ]);
       setSuggestions(result.suggestions);
       setSelectedSuggestionIds(result.suggestions.map((activity) => activity.id));
-      setIsUsingFallbackPlan(result.isFallback === true);
     } catch (error) {
-      setIsUsingFallbackPlan(false);
       logError('Failed to get AI travel suggestions', error, 'AiChatAssistant.sendToConsultant');
-      setMessages((previous) => [
-        ...previous,
-        {
-          id: `ai-error-${Date.now()}`,
-          sender: 'ai',
-          text: error instanceof Error ? error.message : 'Could not contact the AI service. Please try again.',
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
+      setRequestError(error instanceof Error ? error.message : 'Could not contact the AI service. Please try again.');
+      setFailedRequest(request);
     } finally {
       setIsSending(false);
     }
@@ -139,7 +152,7 @@ export default function AiChatAssistant({
     const budgetAmount = Number(budget);
     const focus = interests.trim();
     void sendToConsultant(
-      `Suggest itinerary ideas focused on ${focus}.`,
+      `Suggest up to 3 activities for one day in ${selectedRegion}, Japan, focused on ${focus}. Keep descriptions brief.`,
       { budget: budgetAmount, availableFrom, availableUntil },
     );
   };
@@ -185,7 +198,7 @@ export default function AiChatAssistant({
         </button>
         <div className="ai-chat__identity">
           <h2 className="ai-chat__title">AI Travel Consultant</h2>
-          <p className="ai-chat__subtitle">{tripDestination || 'Japan'} Planner</p>
+          <p className="ai-chat__subtitle">{selectedRegion || tripDestination || 'Japan'} Planner</p>
         </div>
         <div className="ai-chat__avatar">
           <Sparkles className="ai-chat__avatar-icon" />
@@ -204,6 +217,28 @@ export default function AiChatAssistant({
         <form className="ai-chat__planner" onSubmit={handleGenerateSuggestions}>
           <h3>What are you planning?</h3>
           <label>
+            Region
+            <select
+              required
+              value={selectedRegion}
+              disabled={isSending}
+              onChange={(event) => {
+                setSelectedRegion(event.target.value);
+                setSuggestions([]);
+                setSelectedSuggestionIds([]);
+                setSuggestionsAdded(false);
+                setPlannerError('');
+                setRequestError('');
+                setFailedRequest(null);
+              }}
+            >
+              <option value="">Choose a region</option>
+              {JAPAN_DESTINATIONS.map((region) => (
+                <option key={region} value={region}>{region}</option>
+              ))}
+            </select>
+          </label>
+          <label>
             Budget (¥)
             <input type="number" min="0" required value={budget} onChange={(event) => setBudget(event.target.value)} />
           </label>
@@ -218,8 +253,8 @@ export default function AiChatAssistant({
             </label>
           </div>
           <label>
-            What place or activity are you interested in?
-            <input required value={interests} onChange={(event) => setInterests(event.target.value)} placeholder="e.g. shopping, halal food, sightseeing" />
+            Keyword or theme for a one-day plan
+            <input required value={interests} onChange={(event) => setInterests(event.target.value)} placeholder="e.g. halal food, shopping, gardens" />
           </label>
           {plannerError && <p className="ai-chat__planner-error" role="alert">{plannerError}</p>}
           <button type="submit" className="ai-chat__generate-button" disabled={isSending}>
@@ -250,12 +285,27 @@ export default function AiChatAssistant({
             </div>
           );
         })}
+        {requestError && (
+          <div className="ai-chat__request-error" role="alert">
+            <p>{requestError}</p>
+            {failedRequest && (
+              <button
+                type="button"
+                className="ai-chat__retry"
+                disabled={isSending}
+                onClick={() => { void sendToConsultant(failedRequest.message, undefined, failedRequest); }}
+              >
+                Retry
+              </button>
+            )}
+          </div>
+        )}
         {isSending && <p className="ai-chat__message-copy" role="status">Thinking of ideas that fit your request…</p>}
         {suggestions.length > 0 && (
           <section className="ai-chat__suggestions">
             <h3>
-              {isUsingFallbackPlan ? 'Local sample ideas' : 'Suggested places'}
-              <span>{isUsingFallbackPlan ? 'Not live-checked · confirm details before you go' : 'Select any combination'}</span>
+              One-day activity ideas
+              <span>Up to 3 · select any combination</span>
             </h3>
             <p className="ai-chat__suggestion-hint">Drag to reorder · adjust each stop’s time before adding.</p>
             {suggestions.map((activity, index) => {

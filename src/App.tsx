@@ -19,7 +19,6 @@ import Explore from './components/Explore';
 import Itinerary from './components/Itinerary';
 import PrayerSchedule from './components/PrayerSchedule';
 import BudgetAnalysis from './components/BudgetAnalysis';
-import Alternatives from './components/Alternatives';
 import ShareModal from './components/ShareModal';
 import AiChatAssistant from './components/AiChatAssistant';
 import ProfileMenu from './components/ProfileMenu';
@@ -207,7 +206,7 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [storageReadyUserId, setStorageReadyUserId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'home' | 'explore' | 'itinerary' | 'ingredients'>('home');
-  const [subScreen, setSubScreen] = useState<null | 'prayer-times' | 'budget-analysis' | 'alternatives'>(null);
+  const [subScreen, setSubScreen] = useState<null | 'prayer-times' | 'budget-analysis'>(null);
   
   // Floating AI Chat Assistant & Share Modal Overlays
   const [showAiConsultant, setShowAiConsultant] = useState(false);
@@ -232,8 +231,8 @@ export default function App() {
     return DEFAULT_BUDGET_PLAN;
   });
   const effectiveBudgetPlan = useMemo(
-    () => deriveItineraryBudget(itinerary, budgetPlan.Shopping),
-    [itinerary, budgetPlan.Shopping],
+    () => deriveItineraryBudget(itinerary, budgetPlan.Shopping, budgetPlan['Public transport']),
+    [itinerary, budgetPlan.Shopping, budgetPlan['Public transport']],
   );
   const exploreFocusPrefecture = useMemo(
     () => inferTripPrefecture(tripDestination, itinerary),
@@ -895,7 +894,6 @@ export default function App() {
     return (
       <BudgetAnalysis
         onBack={() => setSubScreen(null)}
-        onOpenAlternatives={() => setSubScreen('alternatives')}
         onOpenItinerary={() => {
           setSubScreen(null);
           setActiveTab('itinerary');
@@ -922,19 +920,6 @@ export default function App() {
         onAddExpense={(expense) => setExpenses((current) => [expense, ...current])}
         onDeleteExpense={(expenseId) => setExpenses((current) => current.filter((expense) => expense.id !== expenseId))}
         storageError={budgetStorageError}
-      />
-    );
-  }
-
-  if (subScreen === 'alternatives') {
-    return (
-      <Alternatives
-        onBack={() => setSubScreen('budget-analysis')}
-        onSwapConfirm={() => {
-          setSubScreen(null);
-          setActiveTab('itinerary');
-          triggerNotification('Swapped lunch with a budget-friendly option successfully!');
-        }}
       />
     );
   }
@@ -1123,7 +1108,6 @@ export default function App() {
               ));
             }}
             onOpenBudgetAnalysis={() => setSubScreen('budget-analysis')}
-            onOpenAlternatives={() => setSubScreen('alternatives')}
             onOpenAiConsultant={() => setShowAiConsultant(true)}
             onOpenShareModal={() => setShowShareModal(true)}
             onSaveTrip={handleSaveCurrentTrip}

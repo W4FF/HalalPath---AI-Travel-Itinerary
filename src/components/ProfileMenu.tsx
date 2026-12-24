@@ -4,6 +4,7 @@ import { Camera, Clock3, Globe, LogOut, MapPin, Trash2, UserRound, X } from 'luc
 import { AuthUser } from '../types/auth';
 import { SavedTrip } from '../types';
 import { updateAvatar } from '../utils/authService';
+import { normalizeApiBaseUrl } from '../utils/apiConfig';
 import './ProfileMenu.css';
 
 interface ProfileMenuProps {
@@ -67,14 +68,22 @@ export default function ProfileMenu({
 
   const handleSaveServerUrl = () => {
     const trimmed = serverUrl.trim();
-    if (trimmed) {
-      localStorage.setItem('API_BASE_URL', trimmed);
-      setServerSavedMsg('Server URL saved. Reload the app to reconnect.');
-    } else {
-      localStorage.removeItem('API_BASE_URL');
-      setServerSavedMsg('Reset to default. Reload the app to reconnect.');
+    setError('');
+    try {
+      if (trimmed) {
+        const normalizedUrl = normalizeApiBaseUrl(trimmed);
+        localStorage.setItem('API_BASE_URL', normalizedUrl);
+        setServerUrl(normalizedUrl);
+        setServerSavedMsg('Server URL saved. Reload the app to reconnect.');
+      } else {
+        localStorage.removeItem('API_BASE_URL');
+        setServerSavedMsg('Reset to default. Reload the app to reconnect.');
+      }
+      setTimeout(() => setServerSavedMsg(''), 3000);
+    } catch (saveError) {
+      setServerSavedMsg('');
+      setError(saveError instanceof Error ? saveError.message : 'Enter a valid backend server URL.');
     }
-    setTimeout(() => setServerSavedMsg(''), 3000);
   };
 
   useEffect(() => {

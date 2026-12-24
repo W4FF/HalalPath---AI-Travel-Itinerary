@@ -2,6 +2,8 @@
 
 ## AI travel consultant
 
+The separate AI Travel Consultant lets you choose a Japan destination and request up to three one-day activity ideas by keyword. Trip Setup remains the multi-day itinerary planner.
+
 ## Accounts and profiles
 
 The app starts with a welcome screen where travelers can create an account using a username, email address, and password, or sign in with an existing email and password. Gmail addresses and other valid email addresses are accepted. Successful sign-in displays the username on the home page and the profile icon opens account details and sign-out.
@@ -53,7 +55,7 @@ The repository includes a Render Blueprint in `render.yaml`. It creates a free w
    Pop-Location
    ```
 
-   The API allows the Capacitor origins `https://localhost` and `capacitor://localhost`; set `CORS_ALLOWED_ORIGINS` to a comma-separated list if using another frontend origin. After signing in, **Profile → Server Connection Settings** can override the server URL.
+   The API allows the Capacitor origins `https://localhost` and `capacitor://localhost`. When calling Render from local development at `http://localhost:10000`, include that exact origin in `CORS_ALLOWED_ORIGINS`; add other frontend origins as a comma-separated list. After signing in, **Profile → Server Connection Settings** can override the server URL.
 
 New hosted accounts, sessions, password-reset tokens, and itinerary share links are stored in PostgreSQL. Existing local SQLite account data is not automatically copied to the hosted database. Itineraries and budgets saved by the client remain browser-local and are not synced between devices.
 

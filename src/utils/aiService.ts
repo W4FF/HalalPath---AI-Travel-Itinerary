@@ -1,33 +1,34 @@
 import { Activity } from '../types';
 import { api, GooglePlace } from './apiService';
-import { createLocalFallbackReply, createLocalItineraryFallback } from './itineraryFallback';
 import { getApiUrl } from './apiConfig';
 
 interface AiChatResponse {
   reply: string;
   suggestions: Activity[];
-  isFallback?: boolean;
 }
 
-interface AiChatRequest {
+export interface AiChatContext {
+  budget?: number;
+  availableFrom?: string;
+  availableUntil?: string;
+  destination?: string;
+  location?: string;
+  planningMode?: 'itinerary';
+  tripDays?: number;
+  interests?: string[];
+}
+
+export interface AiChatRequest {
   message: string;
   history: Array<{ sender: 'user' | 'ai'; text: string }>;
-  context?: {
-    budget?: number;
-    availableFrom?: string;
-    availableUntil?: string;
-    location?: string;
-    planningMode?: 'itinerary';
-    tripDays?: number;
-    interests?: string[];
-  };
+  context?: AiChatContext;
 }
 
 export interface PlacePriceEstimate {
   minimum: number;
   maximum: number;
   explanation: string;
-  source: 'Google price range' | 'Illustrative Google price tier';
+  source: 'Google price range';
 }
 
 export interface AiItineraryImport {
@@ -62,73 +63,47 @@ function isActivity(value: unknown): value is Activity {
 }
 
 export async function requestAiSuggestions(request: AiChatRequest): Promise<AiChatResponse> {
-  const fallback = (): AiChatResponse => ({
-    reply: createLocalFallbackReply(request.context?.location ?? 'Japan'),
-    suggestions: createLocalItineraryFallback(request.message, {
-      ...request.context,
-      tripDays: request.context?.tripDays,
-      interests: request.context?.interests,
-    }),
-    isFallback: true,
+  const response = await fetch(getApiUrl('/api/ai/chat'), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(request),
+    signal: AbortSignal.timeout(request.context?.planningMode === 'itinerary' ? 600_000 : 130_000),
   });
 
+  const responseText = await response.text();
+  let result: unknown;
   try {
-    const response = await fetch(getApiUrl('/api/ai/chat'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(request),
-      signal: AbortSignal.timeout(130_000),
-    });
-
-    const result: unknown = await response.json();
+    result = JSON.parse(responseText);
+  } catch {
     if (!response.ok) {
-      if ([429, 500, 502, 503, 504].includes(response.status)) return fallback();
-      throw new Error(isRecord(result) && typeof result.error === 'string'
-        ? result.error
-        : 'AI request failed.');
+      throw new Error(`AI request failed (HTTP ${response.status}).`);
     }
-
-    if (
-      !isRecord(result)
-      || typeof result.reply !== 'string'
-      || !Array.isArray(result.suggestions)
-      || !result.suggestions.every(isActivity)
-    ) {
-      return fallback();
-    }
-
-    return {
-      reply: result.reply,
-      suggestions: result.suggestions,
-      isFallback: false,
-    };
-  } catch (error) {
-    const isAvailabilityError = error instanceof TypeError
-      || error instanceof SyntaxError
-      || (error instanceof DOMException && ['AbortError', 'TimeoutError'].includes(error.name));
-    if (!isAvailabilityError) throw error;
-    return fallback();
+    throw new Error('The AI server returned an invalid response.');
   }
+
+  if (!response.ok) {
+    throw new Error(isRecord(result) && typeof result.error === 'string'
+      ? result.error
+      : `AI request failed (HTTP ${response.status}).`);
+  }
+
+  if (
+    !isRecord(result)
+    || typeof result.reply !== 'string'
+    || !Array.isArray(result.suggestions)
+    || !result.suggestions.every(isActivity)
+  ) {
+    throw new Error('The AI server returned an unexpected response.');
+  }
+
+  return {
+    reply: result.reply,
+    suggestions: result.suggestions,
+  };
 }
-
-const googlePriceLevelValues: Record<NonNullable<GooglePlace['priceLevel']>, number> = {
-  PRICE_LEVEL_FREE: 0,
-  PRICE_LEVEL_INEXPENSIVE: 1,
-  PRICE_LEVEL_MODERATE: 2,
-  PRICE_LEVEL_EXPENSIVE: 3,
-  PRICE_LEVEL_VERY_EXPENSIVE: 4,
-};
-
-const illustrativePriceRanges: Record<number, { minimum: number; maximum: number; label: string }> = {
-  0: { minimum: 0, maximum: 0, label: 'Free' },
-  1: { minimum: 500, maximum: 1500, label: 'Inexpensive' },
-  2: { minimum: 1500, maximum: 3000, label: 'Moderate' },
-  3: { minimum: 3000, maximum: 8000, label: 'Expensive' },
-  4: { minimum: 8000, maximum: 20000, label: 'Very expensive' },
-};
 
 function getJpyAmount(money: NonNullable<GooglePlace['priceRange']>['startPrice']): number | undefined {
   if (!money || money.currencyCode !== 'JPY') return undefined;
@@ -179,16 +154,7 @@ export async function requestPlacePriceEstimate(request: {
     };
   }
 
-  const priceLevel = details.priceLevel ? googlePriceLevelValues[details.priceLevel] : undefined;
-  const illustrativeRange = priceLevel === undefined ? undefined : illustrativePriceRanges[priceLevel];
-  if (!illustrativeRange) return null;
-
-  return {
-    minimum: illustrativeRange.minimum,
-    maximum: illustrativeRange.maximum,
-    explanation: `Google Places lists this venue as ${illustrativeRange.label}. This JPY range is an illustrative planning estimate, not the venue’s listed price.`,
-    source: 'Illustrative Google price tier',
-  };
+  return null;
 }
 
 export async function requestAiItineraryImport(contents: string): Promise<AiItineraryImport> {

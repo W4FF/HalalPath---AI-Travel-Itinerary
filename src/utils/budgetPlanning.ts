@@ -1,19 +1,15 @@
 import { Activity, BudgetPlan } from '../types';
 
-function getLowestPricedRouteFare(activity: Activity): number | undefined {
-  const fares = (activity.transportRouteOptions ?? [])
-    .map((route) => route.fareAmount)
-    .filter((fare): fare is number => fare !== undefined && Number.isFinite(fare) && fare >= 0);
-  return fares.length > 0 ? Math.min(...fares) : undefined;
-}
-
 export function deriveItineraryBudget(
   itinerary: Activity[],
   shoppingAllowance: number,
+  transportAllowance: number,
 ): BudgetPlan {
   const budget: BudgetPlan = {
     Food: 0,
-    'Public transport': 0,
+    'Public transport': Number.isFinite(transportAllowance) && transportAllowance >= 0
+      ? transportAllowance
+      : 0,
     Shopping: Number.isFinite(shoppingAllowance) && shoppingAllowance >= 0
       ? shoppingAllowance
       : 0,
@@ -27,12 +23,6 @@ export function deriveItineraryBudget(
       budget['Entry ticket'] += activity.costAmount;
     }
 
-    const routeFare = activity.transportFare ?? getLowestPricedRouteFare(activity);
-    if (activity.category === 'Transit') {
-      budget['Public transport'] += routeFare ?? activity.costAmount;
-    } else {
-      budget['Public transport'] += routeFare ?? 0;
-    }
   });
 
   return budget;

@@ -17,7 +17,6 @@ import { optimizeItineraryRoutes, OptimizedRoutePlan } from '../utils/routeOptim
 
 interface BudgetAnalysisProps {
   onBack: () => void;
-  onOpenAlternatives: () => void;
   onOpenItinerary: () => void;
   onApplyRoutePlan: (legs: OptimizedRoutePlan['legs']) => void;
   itinerary: Activity[];
@@ -76,7 +75,6 @@ function compressReceipt(file: File): Promise<string> {
 
 export default function BudgetAnalysis({
   onBack,
-  onOpenAlternatives,
   onOpenItinerary,
   onApplyRoutePlan,
   itinerary,
@@ -100,8 +98,8 @@ export default function BudgetAnalysis({
   const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
 
   const categoryBudgets = useMemo(
-    () => deriveItineraryBudget(itinerary, budgetPlan.Shopping),
-    [itinerary, budgetPlan.Shopping],
+    () => deriveItineraryBudget(itinerary, budgetPlan.Shopping, budgetPlan['Public transport']),
+    [itinerary, budgetPlan.Shopping, budgetPlan['Public transport']],
   );
   const totalBudget = CATEGORIES.reduce((sum, category) => sum + categoryBudgets[category], 0);
   const remaining = totalBudget - totalSpent;
@@ -151,7 +149,10 @@ export default function BudgetAnalysis({
     ),
     [itinerary, categoryBudgets['Public transport'], categorySpending],
   );
-  const missingRouteOptionsCount = routeOptimization.missingRouteOptionsCount;
+  const manualFareOnly = routeOptimization.availableOptionCount === 0
+    && itinerary.some((activity) =>
+      activity.transportEstimateSource === 'manual' && activity.transportFare !== undefined,
+    );
   const itineraryCostRows = itinerary.map((activity) => {
     const category: BudgetCategory | null =
       activity.category === 'Dining' || activity.category === 'Halal Food'
@@ -286,7 +287,7 @@ export default function BudgetAnalysis({
         <section className="budget-analysis__section">
           <div className="budget-analysis__section-heading">
             <h3 className="budget-analysis__section-title">Plan by category</h3>
-            <span className="budget-analysis__period">Only shopping is editable</span>
+            <span className="budget-analysis__period">Shopping and transport budgets are editable</span>
           </div>
           <div className="budget-analysis__category-list">
             {CATEGORIES.map((category) => {
@@ -299,19 +300,19 @@ export default function BudgetAnalysis({
                 <article className="budget-analysis__category-card" key={category}>
                   <div className="budget-analysis__category-heading">
                     <span className="budget-analysis__category-name"><span>{CATEGORY_ICONS[category]}</span>{category}</span>
-                    {category === 'Shopping' ? (
+                    {category === 'Shopping' || category === 'Public transport' ? (
                       <label className="budget-analysis__limit-input">
                         ¥
                         <input
                           type="number"
                           min="0"
                           step="100"
-                          aria-label="Shopping budget"
-                          value={budgetPlan.Shopping}
+                          aria-label={`${category} budget`}
+                          value={budgetPlan[category]}
                           onChange={(event) => {
                             const value = Number(event.target.value);
                             if (Number.isFinite(value) && value >= 0) {
-                              onBudgetPlanChange({ ...budgetPlan, Shopping: value });
+                              onBudgetPlanChange({ ...budgetPlan, [category]: value });
                             }
                           }}
                         />
@@ -339,17 +340,18 @@ export default function BudgetAnalysis({
                   <p className="budget-analysis__estimate">
                     {category === 'Shopping'
                       ? 'Set your own shopping allowance.'
-                      : 'Linked to itinerary costs; updates when itinerary estimates change.'}
+                      : category === 'Public transport'
+                        ? 'Set your own transport budget; route fares do not change this limit.'
+                        : 'Linked to itinerary costs; updates when itinerary estimates change.'}
                   </p>
                 </article>
               );
             })}
           </div>
-          <p className="budget-analysis__helper">Food, transit and entry-ticket budgets follow saved itinerary estimates; these are planning estimates, not verified prices. Only logged expenses count as spent.</p>
+          <p className="budget-analysis__helper">Food and entry-ticket budgets follow saved itinerary costs. Public transport and shopping budgets are set by you. Only logged expenses count as spent.</p>
           {categorySpending.Food > categoryBudgets.Food && (
             <div className="budget-analysis__overspend">
               <p>Your food spending is over its planned limit.</p>
-              <button type="button" onClick={onOpenAlternatives}>See lower-cost alternatives</button>
             </div>
           )}
         </section>
@@ -421,31 +423,27 @@ export default function BudgetAnalysis({
           </div>
           <div className="budget-analysis__route-card">
             <p className="budget-analysis__helper">
-              Google Maps supplies live train/subway choices. Dijkstra finds the fastest complete combination of priced options; knapsack selects the fastest affordable combination.
+              Compare saved transit choices with fares. The optimizer uses priced route options only; manually entered fares are tracked in your budget but are not route choices.
             </p>
             <p className="budget-analysis__route-budget">
               Available route budget: ¥{Math.max(0, categoryBudgets['Public transport'] - categorySpending['Public transport']).toLocaleString()}
-              {' '}· Itinerary and logged transit costs update this tracker.
+              {' '}· Your transport budget is set above; logged transit costs reduce the available route budget.
             </p>
-            {routeOptimization.availableLegCount === 0 ? (
+            {!routeOptimization.hasRouteAlternatives ? (
               <p className="budget-analysis__empty-copy">
-                No saved train/subway route choices yet. Open the itinerary, find live routes for each stop, then return here to optimize the combination.
+                {manualFareOnly
+                  ? 'Route comparison is unavailable because only manual fares are saved. Add at least two priced route options to compare routes.'
+                  : routeOptimization.availableOptionCount === 1
+                    ? 'Route comparison needs at least two priced route options. Open the itinerary and save additional route choices.'
+                    : routeOptimization.availableOptionCount > 1
+                      ? 'The saved options do not include alternative priced routes for any stop. Add another priced route option to a stop before comparing.'
+                      : 'No priced route choices are saved yet. Open the itinerary, choose Open route in Google Maps, and enter fares manually; route comparison requires multiple priced route options.'}
               </p>
             ) : (
               <>
-                {routeOptimization.unpricedLegCount > 0 && (
+                {routeOptimization.missingRouteOptionsCount > 0 && (
                   <p className="budget-analysis__helper" role="status">
-                    {routeOptimization.unpricedLegCount} itinerary stop{routeOptimization.unpricedLegCount === 1 ? ' has' : 's have'} route options without a fare. The optimizer uses only route options with fares from transit data.
-                  </p>
-                )}
-                {missingRouteOptionsCount > 0 && (
-                  <p className="budget-analysis__helper" role="status">
-                    {missingRouteOptionsCount} itinerary stop{missingRouteOptionsCount === 1 ? ' needs' : 's need'} live route options before the plan can include it.
-                  </p>
-                )}
-                {!routeOptimization.complete && (
-                  <p className="budget-analysis__helper" role="status">
-                    Apply a route plan after every itinerary stop has a priced live route.
+                    Stops without saved route choices are left unchanged; plans include only stops with priced routes.
                   </p>
                 )}
                 {routeOptimization.fastestOverall && (
@@ -475,7 +473,7 @@ export default function BudgetAnalysis({
                       </ul>
                       <button
                         type="button"
-                        disabled={!routeOptimization.cheapest.withinBudget || !routeOptimization.complete}
+                        disabled={!routeOptimization.cheapest.withinBudget}
                         onClick={() => onApplyRoutePlan(routeOptimization.cheapest!.legs)}
                       >
                         Apply cheapest routes
@@ -499,7 +497,6 @@ export default function BudgetAnalysis({
                       </ul>
                       <button
                         type="button"
-                        disabled={!routeOptimization.complete}
                         onClick={() => onApplyRoutePlan(routeOptimization.fastestWithinBudget!.legs)}
                       >
                         Apply fastest affordable routes
