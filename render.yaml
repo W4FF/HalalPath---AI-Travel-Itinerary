@@ -12,8 +12,8 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: DATABASE_SSL
-        value: "true"
+        value: false
       - key: GEMINI_API_KEY
-        sync: false
+        sync: true
       - key: GOOGLE_MAPS_API_KEY
-        sync: false
+        sync: true

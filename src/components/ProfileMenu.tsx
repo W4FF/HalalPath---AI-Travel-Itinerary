@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Camera, Clock3, Globe, LogOut, MapPin, Trash2, UserRound, X } from 'lucide-react';
 import { AuthUser } from '../types/auth';
 import { SavedTrip } from '../types';
@@ -61,6 +62,7 @@ export default function ProfileMenu({
   const [showServerInput, setShowServerInput] = useState(false);
   const [serverSavedMsg, setServerSavedMsg] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
 
   const handleSaveServerUrl = () => {
@@ -78,7 +80,11 @@ export default function ProfileMenu({
   useEffect(() => {
     if (!isOpen) return undefined;
     const closeOnOutsideClick = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) {
+      if (
+        event.target instanceof Node
+        && !menuRef.current?.contains(event.target)
+        && !dialogRef.current?.contains(event.target)
+      ) {
         setIsOpen(false);
       }
     };
@@ -134,9 +140,10 @@ export default function ProfileMenu({
           ? <img className="profile-menu__trigger-image" src={user.avatarDataUrl} alt="" />
           : <UserRound className="app-icon" />}
       </button>
-      {isOpen && (
+      {isOpen && createPortal(
         <div className="profile-menu__backdrop" onClick={() => setIsOpen(false)}>
           <section
+            ref={dialogRef}
             className="profile-menu__dialog"
             role="dialog"
             aria-modal="true"
@@ -269,7 +276,8 @@ export default function ProfileMenu({
               Sign out
             </button>
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
