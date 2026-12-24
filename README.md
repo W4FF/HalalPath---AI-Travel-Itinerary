@@ -40,7 +40,7 @@ The repository includes a Render Blueprint in `render.yaml`. It creates a free w
 
 1. Push the repository to GitHub and choose **New → Blueprint** in Render, then select the repository and apply `render.yaml`.
 2. In Render's environment settings, set `DATABASE_URL` to the PostgreSQL connection URL. The Blueprint enables SSL for the database connection.
-3. Enter newly rotated `GEMINI_API_KEY`, `GOOGLE_MAPS_API_KEY`, and `FOURSQUARE_API_KEY` values in Render's environment settings. Do not commit them or paste them into chat.
+3. Enter newly rotated `GEMINI_API_KEY` and `GOOGLE_MAPS_API_KEY` values in Render's environment settings. Do not commit them or paste them into chat.
 4. Wait for the service deployment. Render shows its public HTTPS URL (the service's **External URL**); the backend serves both the web app and API at this address. `APP_BASE_URL` defaults to Render's `RENDER_EXTERNAL_URL` for password-reset links.
 5. To build an APK that can sign in before a profile exists, set `VITE_API_BASE_URL` to the External URL before building:
 

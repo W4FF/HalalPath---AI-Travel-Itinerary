@@ -17,5 +17,3 @@ services:
         sync: false
       - key: GOOGLE_MAPS_API_KEY
         sync: false
-      - key: FOURSQUARE_API_KEY
-        sync: false
