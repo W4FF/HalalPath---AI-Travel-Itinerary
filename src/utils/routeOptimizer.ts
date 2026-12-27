@@ -18,9 +18,9 @@ export interface RouteOptimization {
   fastestOverall: OptimizedRoutePlan | null;
   fastestWithinBudget: OptimizedRoutePlan | null;
   availableLegCount: number;
-  unpricedLegCount: number;
+  availableOptionCount: number;
+  hasRouteAlternatives: boolean;
   missingRouteOptionsCount: number;
-  complete: boolean;
 }
 
 interface KnapsackState {
@@ -34,7 +34,6 @@ interface RouteLeg {
   activityTitle: string;
   options: TransitRouteOption[];
   hasRouteOptions: boolean;
-  isUnpriced: boolean;
 }
 
 function isValidFare(value: number | undefined): value is number {
@@ -140,7 +139,6 @@ export function optimizeItineraryRoutes(
       activityTitle: activity.title,
       options: pricedOptions,
       hasRouteOptions: options.length > 0,
-      isUnpriced: options.length > 0 && pricedOptions.length === 0,
     };
   });
   const legs = routeLegs.filter((leg) => leg.options.length > 0);
@@ -157,7 +155,7 @@ export function optimizeItineraryRoutes(
     minutes: state.minutes + leg.route.durationMinutes,
     legs: [...state.legs, leg],
   }), { fare: 0, minutes: 0, legs: [] });
-  const fastestOverall = findFastestRouteWithDijkstra(routeLegs);
+  const fastestOverall = findFastestRouteWithDijkstra(legs);
 
   let states = new Map<number, KnapsackState>([[0, { fare: 0, minutes: 0, legs: [] }]]);
   for (const leg of legs) {
@@ -188,9 +186,8 @@ export function optimizeItineraryRoutes(
     fastestOverall: fastestOverall ? createPlan(fastestOverall, budget) : null,
     fastestWithinBudget: fastest && legs.length > 0 ? createPlan(fastest, budget) : null,
     availableLegCount: legs.length,
-    unpricedLegCount: routeLegs.filter((leg) => leg.isUnpriced).length,
+    availableOptionCount: legs.reduce((count, leg) => count + leg.options.length, 0),
+    hasRouteAlternatives: legs.some((leg) => leg.options.length > 1),
     missingRouteOptionsCount: routeLegs.filter((leg) => !leg.hasRouteOptions).length,
-    complete: routeLegs.length > 0
-      && routeLegs.every((leg) => leg.options.length > 0 && !leg.isUnpriced),
   };
 }

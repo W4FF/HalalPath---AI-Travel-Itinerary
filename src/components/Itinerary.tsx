@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './Itinerary.css';
-import { ArrowRight, ArrowRightLeft, Calendar, Clock, MapPin, Navigation, Plus, RefreshCw, Save, Sparkles, Trash2, X } from 'lucide-react';
-import { Activity, Place, TransitOrigin, TransitRouteOption } from '../types';
+import { ArrowRight, Calendar, Clock, MapPin, Navigation, Plus, Save, Sparkles, Trash2, X } from 'lucide-react';
+import { Activity, Place, TransitOrigin } from '../types';
 import { api, GooglePlace } from '../utils/apiService';
 import { requestPlacePriceEstimate, PlacePriceEstimate } from '../utils/aiService';
+import { getTransitDirectionsUrl } from '../utils/googleMapsDirections';
 import { addDaysToDate, formatTripDate, getDayNumberForDate, getTodayDateString, isDateString } from '../utils/itineraryDate';
 import { splitTripDestinations } from '../utils/tripDestinations';
 import { ImportedItineraryMetadata } from '../utils/itineraryExport';
@@ -66,15 +67,9 @@ interface ItineraryProps {
   transitOrigins: Record<number, TransitOrigin>;
   onUpdateTransitOrigin: (day: number, origin: TransitOrigin) => void;
   onOpenBudgetAnalysis: () => void;
-  onOpenAlternatives: () => void;
   onOpenAiConsultant: () => void;
   onOpenShareModal: () => void;
   onSaveTrip: () => void;
-}
-
-interface RoutePlaceLookup {
-  activityId: string;
-  places: GooglePlace[];
 }
 
 interface NearbyPlaceRecommendation {
@@ -84,8 +79,6 @@ interface NearbyPlaceRecommendation {
   reason: string;
   prayerTime?: string;
 }
-
-const ROUTE_ORIGIN_ID = '__route-origin__';
 
 function getTransitStopMapUrl(
   name: string,
@@ -135,7 +128,6 @@ export default function Itinerary({
   transitOrigins,
   onUpdateTransitOrigin,
   onOpenBudgetAnalysis,
-  onOpenAlternatives,
   onOpenAiConsultant,
   onOpenShareModal,
   onSaveTrip,
@@ -171,7 +163,6 @@ export default function Itinerary({
   };
   const budgetPercent = budgetTotal > 0 ? Math.min(100, Math.round((budgetSpent / budgetTotal) * 100)) : 0;
   const budgetRemaining = budgetTotal - budgetSpent;
-  const [swappedLunch, setSwappedLunch] = useState(false);
   const [showAddOptions, setShowAddOptions] = useState(false);
   const [isMapExpanded, setIsMapExpanded] = useState(false);
   const [walkingPlan, setWalkingPlan] = useState<WalkingOptimizationResult | null>(null);
@@ -193,6 +184,9 @@ export default function Itinerary({
   const [priceEstimateUnavailable, setPriceEstimateUnavailable] = useState(false);
   const [isEstimatingPrice, setIsEstimatingPrice] = useState(false);
   const [priceEstimateError, setPriceEstimateError] = useState('');
+  const [manualPlaceCostError, setManualPlaceCostError] = useState('');
+  const [manualTransportFare, setManualTransportFare] = useState('');
+  const [manualTransportFareError, setManualTransportFareError] = useState('');
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(null);
   const [activityStartTime, setActivityStartTime] = useState('');
   const [activityEndTime, setActivityEndTime] = useState('');
@@ -207,18 +201,6 @@ export default function Itinerary({
   const [placeSearchError, setPlaceSearchError] = useState('');
   const [selectedLatitude, setSelectedLatitude] = useState<number | undefined>();
   const [selectedLongitude, setSelectedLongitude] = useState<number | undefined>();
-  const [routeDate, setRouteDate] = useState(getTodayDateString);
-  const [routeTime, setRouteTime] = useState('15:00');
-  const [routePreference, setRoutePreference] = useState<'fastest' | 'cheapest'>('fastest');
-  const [routeOptions, setRouteOptions] = useState<TransitRouteOption[]>([]);
-  const [routePlaceLookup, setRoutePlaceLookup] = useState<RoutePlaceLookup | null>(null);
-  const [isFindingPlaceCoordinates, setIsFindingPlaceCoordinates] = useState(false);
-  const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
-  const [isFindingRoutes, setIsFindingRoutes] = useState(false);
-  const [isLocatingOrigin, setIsLocatingOrigin] = useState(false);
-  const [locationStatus, setLocationStatus] = useState('');
-  const [routeStatus, setRouteStatus] = useState('');
-  const [routeError, setRouteError] = useState('');
   const [dayPrayerTimes, setDayPrayerTimes] = useState<Array<{ name: string; time: string }>>([]);
   const [prayerTimesDate, setPrayerTimesDate] = useState('');
   const [isLoadingPrayerTimes, setIsLoadingPrayerTimes] = useState(false);
@@ -256,6 +238,12 @@ export default function Itinerary({
   const activeTransitOrigin = activeActivityIndex > 0
     ? previousTransitActivity?.locationName || previousTransitActivity?.title || ''
     : currentTransitOrigin.name.trim();
+  const transitDirectionsUrl = activeActivity
+    ? getTransitDirectionsUrl(
+      activeTransitOrigin,
+      activeActivity.locationName || activeActivity.title,
+    )
+    : '';
   const itineraryMapLocation = tripDestination || 'Japan';
   const dayMapActivities = dayActivities.filter((activity) => activity.category !== 'Transit');
   const mapStops = dayActivities
@@ -523,6 +511,11 @@ export default function Itinerary({
     setPriceEstimateDate('');
     setPriceEstimateUnavailable(false);
     setPriceEstimateError('');
+    setManualPlaceCostError('');
+    setManualTransportFare(activeActivity?.transportFare === undefined
+      ? ''
+      : String(activeActivity.transportFare));
+    setManualTransportFareError('');
   }, [activeActivity?.id, activeActivityDate]);
 
   const updateActivityTransport = (
@@ -734,6 +727,7 @@ export default function Itinerary({
     setPriceEstimateDate('');
     setPriceEstimateUnavailable(false);
     setPriceEstimateError('');
+    setManualPlaceCostError('');
     try {
       const estimate = await requestPlacePriceEstimate({
         placeName: activeActivity.title,
@@ -751,192 +745,6 @@ export default function Itinerary({
     } finally {
       if (requestId === priceEstimateRequestId.current) setIsEstimatingPrice(false);
     }
-  };
-
-  const orderedRouteOptions = [...routeOptions].sort((first, second) => {
-    if (routePreference === 'fastest') {
-      return first.durationMinutes - second.durationMinutes;
-    }
-    if (first.fareAmount !== undefined && second.fareAmount !== undefined) {
-      return first.fareAmount - second.fareAmount || first.durationMinutes - second.durationMinutes;
-    }
-    if (first.fareAmount !== undefined) return -1;
-    if (second.fareAmount !== undefined) return 1;
-    return first.durationMinutes - second.durationMinutes;
-  });
-  const fastestRouteOption = [...routeOptions].sort((first, second) =>
-    first.durationMinutes - second.durationMinutes
-    || (first.fareAmount ?? Number.MAX_SAFE_INTEGER) - (second.fareAmount ?? Number.MAX_SAFE_INTEGER),
-  )[0];
-  const cheapestRouteOption = [...routeOptions]
-    .filter((route) => route.fareAmount !== undefined)
-    .sort((first, second) =>
-      (first.fareAmount ?? 0) - (second.fareAmount ?? 0)
-      || first.durationMinutes - second.durationMinutes,
-    )[0];
-
-  const findPlaceCoordinates = async (query: string, near: string, activityId: string) => {
-    setIsFindingPlaceCoordinates(true);
-    setRouteStatus('');
-    setRouteError('');
-    setRoutePlaceLookup(null);
-    try {
-      const places = await api.fetchPlaces(query, near || 'Japan');
-      const placesWithCoordinates = places.filter(
-        (place) => Number.isFinite(place.location?.latitude) && Number.isFinite(place.location?.longitude),
-      );
-      if (placesWithCoordinates.length === 0) {
-        setRouteError(`Google Maps could not find a mappable place for “${query}”. Try a more specific name or use GPS.`);
-        return;
-      }
-      setRoutePlaceLookup({ activityId, places: placesWithCoordinates });
-      setRouteError('Choose the matching Google Maps place below, then find the route again.');
-    } catch (error) {
-      setRouteError(error instanceof Error ? error.message : 'Could not search Google Maps for this place.');
-    } finally {
-      setIsFindingPlaceCoordinates(false);
-    }
-  };
-
-  const findTransitRoutes = async () => {
-    if (!activeActivity) return;
-    setRouteStatus('');
-    setRoutePlaceLookup(null);
-    if (!isDateString(routeDate)) {
-      setRouteError('Choose a valid travel date.');
-      return;
-    }
-
-    let from = previousTransitActivity
-      ? previousTransitActivity.latitude !== undefined && previousTransitActivity.longitude !== undefined
-        ? { latitude: previousTransitActivity.latitude, longitude: previousTransitActivity.longitude }
-        : undefined
-      : currentTransitOrigin.latitude !== undefined && currentTransitOrigin.longitude !== undefined
-        ? { latitude: currentTransitOrigin.latitude, longitude: currentTransitOrigin.longitude }
-        : undefined;
-
-    if (!from) {
-      if (previousTransitActivity) {
-        await findPlaceCoordinates(
-          previousTransitActivity.title,
-          previousTransitActivity.locationName || 'Japan',
-          previousTransitActivity.id,
-        );
-      } else if (currentTransitOrigin.name.trim()) {
-        await findPlaceCoordinates(currentTransitOrigin.name.trim(), 'Japan', ROUTE_ORIGIN_ID);
-      } else {
-        setRouteError('Enter your starting station or place, or use GPS to set your current location.');
-      }
-      return;
-    }
-    if (activeActivity.latitude === undefined || activeActivity.longitude === undefined) {
-      await findPlaceCoordinates(
-        activeActivity.title,
-        activeActivity.locationName || 'Japan',
-        activeActivity.id,
-      );
-      return;
-    }
-
-    setIsFindingRoutes(true);
-    setRouteError('');
-    setRouteOptions([]);
-    setSelectedRouteIndex(0);
-    try {
-      const withJapanContext = (name: string) => /\bJapan\b/i.test(name) ? name : `${name}, Japan`;
-      const fromName = previousTransitActivity
-        ? withJapanContext([
-          previousTransitActivity.title,
-          previousTransitActivity.locationName,
-        ].filter(Boolean).join(', '))
-        : currentTransitOrigin.name.trim() && currentTransitOrigin.name.trim().toLowerCase() !== 'current location'
-          ? withJapanContext(currentTransitOrigin.name.trim())
-          : undefined;
-      const toName = withJapanContext([
-        activeActivity.title,
-        activeActivity.locationName,
-      ].filter(Boolean).join(', '));
-      const routes = await api.fetchTransitRoutes({
-        from,
-        to: { latitude: activeActivity.latitude, longitude: activeActivity.longitude },
-        fromName,
-        toName,
-        date: routeDate,
-        time: routeTime,
-      });
-      setRouteOptions(routes);
-      onUpdateActivity(activeActivity.id, { transportRouteOptions: routes });
-      setSelectedActivity((current) => current?.id === activeActivity.id
-        ? { ...current, transportRouteOptions: routes }
-        : current);
-      if (routes.length === 0) setRouteError('Google Maps did not find a supported train or subway route for this trip and time. Routes using buses or other transport are not shown.');
-    } catch (error) {
-      setRouteError(error instanceof Error ? error.message : 'Google Maps could not find transit routes.');
-    } finally {
-      setIsFindingRoutes(false);
-    }
-  };
-
-  const selectRoutePlace = (activity: Activity, place: GooglePlace) => {
-    const locationName = place.formattedAddress || activity.locationName;
-    const coordinates = {
-      latitude: place.location?.latitude,
-      longitude: place.location?.longitude,
-      ...(locationName ? { locationName } : {}),
-    };
-    onUpdateActivity(activity.id, coordinates);
-    setSelectedActivity((current) => current?.id === activity.id ? { ...current, ...coordinates } : current);
-    setRoutePlaceLookup(null);
-    setRouteError('');
-    setRouteStatus(`${place.displayName?.text || activity.title} coordinates selected from Google Maps. Confirm the result before routing.`);
-  };
-
-  const selectRouteOrigin = (place: GooglePlace) => {
-    updateTransitOrigin({
-      name: place.displayName?.text || place.formattedAddress || currentTransitOrigin.name,
-      latitude: place.location?.latitude,
-      longitude: place.location?.longitude,
-    });
-    setRoutePlaceLookup(null);
-    setRouteError('');
-    setRouteStatus(`${place.displayName?.text || 'Starting place'} selected from Google Maps. Find the route again to continue.`);
-  };
-
-  const useCurrentLocation = () => {
-    if (!window.isSecureContext) {
-      setLocationStatus('');
-      setRouteError('GPS requires a secure page. Use localhost or open the app over HTTPS, then allow location access in your browser.');
-      return;
-    }
-    if (!navigator.geolocation) {
-      setLocationStatus('');
-      setRouteError('Location access is not available in this browser.');
-      return;
-    }
-    setIsLocatingOrigin(true);
-    setLocationStatus('');
-    setRouteError('');
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        updateTransitOrigin({
-          name: 'Current location',
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-        });
-        setLocationStatus(`GPS location set (about ${Math.round(position.coords.accuracy)} m accuracy).`);
-        setIsLocatingOrigin(false);
-      },
-      (error) => {
-        setLocationStatus('');
-        setRouteError(error.code === error.PERMISSION_DENIED
-          ? 'Location permission was denied. Allow it in your browser settings, or enter a starting station/place instead.'
-          : error.code === error.TIMEOUT
-            ? 'GPS timed out. Move to a place with a clearer signal and try again.'
-            : 'Your location is unavailable. Check device location settings or enter a starting station/place instead.');
-        setIsLocatingOrigin(false);
-      },
-      { enableHighAccuracy: true, timeout: 10_000 },
-    );
   };
 
   const startLiveLocationTracking = () => {
@@ -1059,19 +867,6 @@ export default function Itinerary({
     setShowManualForm(true);
   };
 
-  const applyTransitRoute = () => {
-    const route = orderedRouteOptions[selectedRouteIndex];
-    if (!route || !activeActivity) return;
-    updateActivityTransport(activeActivity.id, {
-      transportDistanceKm: route.distanceKm,
-      transportFare: route.fareAmount,
-      transportDurationMinutes: route.durationMinutes,
-      transportMode: route.mode,
-      transportRouteSteps: route.steps,
-      transportEstimateSource: 'google-routes',
-    });
-  };
-
   const saveActivityTimeAndCost = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!activeActivity) return;
@@ -1098,6 +893,36 @@ export default function Itinerary({
     setActivityEditError('');
   };
 
+  const saveManualPlaceCost = () => {
+    if (!activeActivity) return;
+    const costAmount = Number(activityCost);
+    if (activityCost.trim() === '' || !Number.isFinite(costAmount) || costAmount < 0) {
+      setManualPlaceCostError('Enter a valid price of ¥0 or more.');
+      return;
+    }
+
+    onUpdateActivity(activeActivity.id, {
+      costAmount,
+      costLabel: costAmount > 0 ? `¥${costAmount.toLocaleString()}` : 'Free',
+    });
+    setManualPlaceCostError('');
+  };
+
+  const saveManualTransportFare = () => {
+    if (!activeActivity) return;
+    const fare = Number(manualTransportFare);
+    if (manualTransportFare.trim() === '' || !Number.isSafeInteger(fare) || fare < 0) {
+      setManualTransportFareError('Enter a valid transport fare of ¥0 or more.');
+      return;
+    }
+
+    updateActivityTransport(activeActivity.id, {
+      transportFare: fare,
+      transportEstimateSource: 'manual',
+    });
+    setManualTransportFareError('');
+  };
+
   const openActivityDetails = (activity: Activity) => {
     setSelectedActivity(activity);
     const range = parseActivityTimeRange(activity.timeRange);
@@ -1107,17 +932,12 @@ export default function Itinerary({
       activity.category === 'Transit' ? activity.transportFare ?? activity.costAmount : activity.costAmount,
     ));
     setActivityEditError('');
-    setRouteOptions(activity.transportRouteOptions ?? []);
-    setRoutePlaceLookup(null);
-    setSelectedRouteIndex(0);
-    setRouteStatus('');
-    setRouteError('');
-    setLocationStatus('');
+    setManualTransportFare(activity.transportFare === undefined ? '' : String(activity.transportFare));
+    setManualTransportFareError('');
     setPriceEstimate(null);
     setPriceEstimateUnavailable(false);
     setPriceEstimateError('');
-    const plannedStartTime = activity.timeRange.match(/(\d{1,2}:\d{2})/);
-    if (plannedStartTime) setRouteTime(plannedStartTime[1]);
+    setManualPlaceCostError('');
   };
 
   const createWalkingPlanPreview = () => {
@@ -1279,7 +1099,7 @@ export default function Itinerary({
             <section className="itinerary__detail-price-estimate" aria-label="Google Places price information">
               <div>
                 <h3>Price info for this place</h3>
-                <p>Google Places info when available; price tiers are only illustrative planning ranges.</p>
+                <p>Prices are shown only when Google Places lists a JPY price range. Otherwise, enter a verified amount manually.</p>
               </div>
               <button type="button" onClick={estimateActivityPrice} disabled={isEstimatingPrice}>
                 {isEstimatingPrice ? 'Checking Google Places…' : 'Check price info'}
@@ -1288,9 +1108,28 @@ export default function Itinerary({
               {(!priceEstimate || priceEstimateDate !== activeActivityDate) && !isEstimatingPrice && !priceEstimateError && (
                 <p className="itinerary__detail-transit-disclaimer">
                   {priceEstimateUnavailable && priceEstimateDate === activeActivityDate
-                    ? 'Google Places doesn’t list pricing for this place. Check the venue directly.'
+                    ? 'No price listed for this place. Confirm the price with the venue before entering it.'
                     : 'Prices can change. Confirm the current cost with the venue.'}
                 </p>
+              )}
+              {priceEstimateUnavailable && priceEstimateDate === activeActivityDate && (
+                <div className="itinerary__transit-leg-fields">
+                  <label>
+                    Manual price (JPY)
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={activityCost}
+                      onChange={(event) => {
+                        setActivityCost(event.target.value);
+                        setManualPlaceCostError('');
+                      }}
+                    />
+                  </label>
+                  <button type="button" onClick={saveManualPlaceCost}>Save manual price</button>
+                  {manualPlaceCostError && <p className="itinerary__form-error" role="alert">{manualPlaceCostError}</p>}
+                </div>
               )}
               {priceEstimate && priceEstimateDate === activeActivityDate && (
                 <>
@@ -1328,9 +1167,7 @@ export default function Itinerary({
                     </div>
                   </div>
                   <p className="itinerary__detail-transit-disclaimer">
-                    {activeActivity.transportEstimateSource === 'google-routes' || activeActivity.transportEstimateSource === 'google-directions'
-                      ? 'Live train/subway route from Google Maps. Fare is shown only when available.'
-                      : 'Find train/subway routes from Google Maps. Bus and other transport routes are not shown.'}
+                    Google Maps opens in a new tab for transit directions. Enter and verify the fare manually.
                   </p>
                   <div className="itinerary__transit-leg-fields">
                     {activeActivityIndex === 0 && (
@@ -1349,149 +1186,30 @@ export default function Itinerary({
                     )}
                     {activeActivityIndex === 0 && (
                       <p className="itinerary__route-note">
-                        Enter your starting station or hotel, or use GPS. We’ll match it on Google Maps—no coordinates needed.
+                        Enter your starting station or hotel for the first route.
                       </p>
                     )}
                     {activeActivityIndex > 0 && (
                       <p className="itinerary__route-note">
-                        We’ll route from the previous stop. If it’s not on the map yet, we’ll ask you to choose its match.
+                        The previous itinerary stop is used as the route origin.
                       </p>
                     )}
-                    {routePlaceLookup && (
-                      <div className="itinerary__place-results" role="listbox" aria-label="Google Maps place matches">
-                        <p className="itinerary__route-note">Choose the correct place to continue:</p>
-                        {routePlaceLookup.places.map((place) => (
-                          <button
-                            key={place.id}
-                            type="button"
-                            className="itinerary__place-result"
-                            role="option"
-                            onClick={() => {
-                              if (routePlaceLookup.activityId === ROUTE_ORIGIN_ID) {
-                                selectRouteOrigin(place);
-                              } else {
-                                const target = routePlaceLookup.activityId === activeActivity.id
-                                  ? activeActivity
-                                  : previousTransitActivity;
-                                if (target) selectRoutePlace(target, place);
-                              }
-                            }}
-                          >
-                            <strong>{place.displayName?.text || 'Unnamed place'}</strong>
-                            <span>{place.formattedAddress || 'Address not listed'}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
                   </div>
-                  {activeActivityIndex === 0 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={useCurrentLocation}
-                        disabled={isLocatingOrigin}
-                      >
-                        {isLocatingOrigin ? 'Getting location…' : 'Use current location'}
-                      </button>
-                      {locationStatus && <p className="itinerary__route-note" role="status">{locationStatus}</p>}
-                    </>
-                  )}
-                  <div className="itinerary__transit-leg-fields">
-                    <label>
-                      Travel date
-                      <input type="date" value={routeDate} onChange={(event) => setRouteDate(event.target.value)} />
-                    </label>
-                    <label>
-                      Leave at
-                      <input type="time" value={routeTime} onChange={(event) => setRouteTime(event.target.value)} />
-                    </label>
-                    <label>
-                      Prefer route
-                      <select value={routePreference} onChange={(event) => {
-                        setRoutePreference(event.target.value as 'fastest' | 'cheapest');
-                        setSelectedRouteIndex(0);
-                      }}>
-                        <option value="fastest">Fastest</option>
-                        <option value="cheapest">Cheapest (if fares exist)</option>
-                      </select>
-                    </label>
-                  </div>
-                  <button type="button" onClick={() => void findTransitRoutes()} disabled={isFindingRoutes || isFindingPlaceCoordinates}>
-                    {isFindingRoutes ? 'Finding train routes…' : isFindingPlaceCoordinates ? 'Finding place…' : 'Find train/subway route'}
-                  </button>
-                  {routeError && <p className="itinerary__route-note" role="alert">{routeError}</p>}
-                  {routeStatus && <p className="itinerary__route-note" role="status">{routeStatus}</p>}
-                  {orderedRouteOptions.length > 0 && (
-                    <>
-                      <p className="itinerary__route-note">
-                        Board and arrival times below are from Google’s route for {routeDate} at your selected {routeTime} leave time. Times are shown in Japan time (JST) when Google provides them.
-                      </p>
-                      <div className="itinerary__transit-route-list" role="group" aria-label="Google Maps transit route options">
-                        {orderedRouteOptions.map((route, index) => (
-                        <button
-                          key={`${route.durationMinutes}-${route.distanceKm}-${route.mode}-${index}`}
-                          type="button"
-                          className={`itinerary__transit-route-option ${selectedRouteIndex === index ? 'itinerary__transit-route-option--selected' : ''}`}
-                          aria-pressed={selectedRouteIndex === index}
-                          onClick={() => setSelectedRouteIndex(index)}
-                        >
-                          <strong>
-                            {[route === fastestRouteOption ? 'Fastest' : '', route === cheapestRouteOption ? 'Cheapest' : '']
-                              .filter(Boolean)
-                              .join(' · ') || `Route option ${index + 1}`}
-                          </strong>
-                          <span>{route.fareAmount !== undefined ? `¥${route.fareAmount.toLocaleString()}` : 'Fare not provided by Google Maps'}</span>
-                          {route.fareAmount !== undefined && (
-                            <span className="itinerary__route-fare-note">Total fare for this route</span>
-                          )}
-                          <span>{route.durationMinutes} min · {route.transfers} transfers</span>
-                          <span className="itinerary__transit-route-steps">
-                            {route.steps.map((step, stepIndex) => (
-                              <span key={`${step.line}-${stepIndex}`}>
-                                {stepIndex > 0 ? 'Change to ' : ''}
-                                <strong>{step.line}</strong>: {step.from} → {step.to} ({step.durationMinutes} min)
-                                {(formatTransitTime(step.departureTime) || formatTransitTime(step.arrivalTime)) && (
-                                  <span className="itinerary__transit-schedule" aria-label="Google transit schedule">
-                                    {formatTransitTime(step.departureTime) && (
-                                      <span>Board {formatTransitTime(step.departureTime)}</span>
-                                    )}
-                                    {formatTransitTime(step.arrivalTime) && (
-                                      <span>Arrive {formatTransitTime(step.arrivalTime)}</span>
-                                    )}
-                                  </span>
-                                )}
-                                <span className="itinerary__station-map-links">
-                                  <a
-                                    href={getTransitStopMapUrl(step.from, step.fromLatitude, step.fromLongitude)}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                  >
-                                    <MapPin aria-hidden="true" /> Map {step.from}
-                                  </a>
-                                  <a
-                                    href={getTransitStopMapUrl(step.to, step.toLatitude, step.toLongitude)}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                  >
-                                    <MapPin aria-hidden="true" /> Map {step.to}
-                                  </a>
-                                </span>
-                              </span>
-                            ))}
-                          </span>
-                        </button>
-                        ))}
-                        <button type="button" onClick={applyTransitRoute}>Save selected route to itinerary</button>
-                      </div>
-                    </>
-                  )}
-                  {orderedRouteOptions.length === 0 && activeActivity.transportRouteSteps?.length ? (
+                  <a
+                    className="itinerary__save-button"
+                    href={transitDirectionsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open route in Google Maps
+                  </a>
+                  {activeActivity.transportRouteSteps?.length ? (
                     <div className="itinerary__saved-route" aria-label="Saved train and subway route">
                       <strong>Saved train/subway route</strong>
                       <span>
                         {activeActivity.transportFare !== undefined
                           ? `Fare: ¥${activeActivity.transportFare.toLocaleString()}`
-                          : 'Fare not provided by transit data'}
+                          : 'Fare not entered'}
                         {activeActivity.transportDurationMinutes !== undefined
                           ? ` · ${activeActivity.transportDurationMinutes} min`
                           : ''}
@@ -1535,6 +1253,29 @@ export default function Itinerary({
                     {activeActivity.transportDurationMinutes !== undefined && (
                       <span>Journey time: <strong>{activeActivity.transportDurationMinutes} min</strong></span>
                     )}
+                  </div>
+                  <div className="itinerary__transit-leg-fields">
+                    <label>
+                      Manual transport fare (JPY)
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={manualTransportFare}
+                        onChange={(event) => {
+                          setManualTransportFare(event.target.value);
+                          setManualTransportFareError('');
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="itinerary__save-button"
+                      onClick={saveManualTransportFare}
+                    >
+                      Save fare
+                    </button>
+                    {manualTransportFareError && <p className="itinerary__form-error" role="alert">{manualTransportFareError}</p>}
                   </div>
                 </section>
 
@@ -1795,7 +1536,6 @@ export default function Itinerary({
               </div>
             )}
             {dayActivities.map((activity, index) => {
-              const isMatsuri = activity.title === 'Matsuri Restaurant';
               return (
                 <div key={activity.id} className="itinerary__activity-row">
                   {/* Vertical connecting line */}
@@ -1844,52 +1584,20 @@ export default function Itinerary({
                         <span className="itinerary__activity-time">
                           {activity.timeRange}
                         </span>
-                        <h3 className="itinerary__activity-title">
-                          {isMatsuri && swappedLunch ? 'Halal Bento Corner (Alternative)' : activity.title}
-                        </h3>
+                        <h3 className="itinerary__activity-title">{activity.title}</h3>
                       </div>
                       <span className="itinerary__category">
                         {activity.category}
                       </span>
                     </div>
 
-                    <p className="itinerary__description">
-                      {isMatsuri && swappedLunch
-                        ? 'Substituted with a budget-friendly Halal bento set to save ¥7,300 for Nara day excursions!'
-                        : activity.description}
-                    </p>
+                    <p className="itinerary__description">{activity.description}</p>
 
                     <div className="itinerary__activity-footer">
                       <div className="itinerary__cost">
                         <span>💰</span>
-                        {isMatsuri && swappedLunch ? '¥1,200 Spent' : activity.costLabel}
+                        {activity.costLabel}
                       </div>
-
-                      {isMatsuri && (
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            if (swappedLunch) {
-                                setSwappedLunch(false);
-                            } else {
-                              onOpenAlternatives();
-                            }
-                          }}
-                          className="itinerary__alternative-button"
-                          title="View alternative choices to save money"
-                        >
-                          {swappedLunch ? (
-                            <>
-                              <RefreshCw className="itinerary__small-icon" /> Revert Lunch
-                            </>
-                          ) : (
-                            <>
-                              <ArrowRightLeft className="itinerary__small-icon" /> Alternatives (-¥7.3k)
-                            </>
-                          )}
-                        </button>
-                      )}
                       <button
                         type="button"
                         onClick={(event) => {

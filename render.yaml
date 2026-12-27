@@ -13,6 +13,8 @@ services:
         sync: false
       - key: DATABASE_SSL
         value: false
+      - key: CORS_ALLOWED_ORIGINS
+        value: http://localhost:10000
       - key: GEMINI_API_KEY
         sync: true
       - key: GOOGLE_MAPS_API_KEY

@@ -744,6 +744,7 @@ export default function Explore({
                 setSelectedPlace(null);
               }}
               className={`explore__regional-btn ${searchLocation.trim().toLowerCase() === reg.city.toLowerCase() ? 'explore__regional-btn--active' : ''}`}
+              aria-pressed={searchLocation.trim().toLowerCase() === reg.city.toLowerCase()}
             >
               {reg.label}
             </button>

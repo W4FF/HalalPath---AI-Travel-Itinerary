@@ -23,6 +23,17 @@ const distDirectory = path.join(rootDirectory, 'dist');
 const requestCounts = new Map();
 const allowedCategories = ['Sightseeing', 'Halal Food', 'Dining', 'Prayer', 'Transit'];
 
+function describeGeminiError(error, apiKey) {
+  const status = typeof error === 'object' && error !== null && 'status' in error
+    ? String(error.status).toUpperCase()
+    : 'unknown';
+  const errorMessage = error instanceof Error ? error.message : String(error);
+  return {
+    status,
+    message: apiKey ? errorMessage.split(apiKey).join('[REDACTED]') : errorMessage,
+  };
+}
+
 app.disable('x-powered-by');
 const allowedOrigins = new Set([
   'https://localhost',
@@ -109,11 +120,14 @@ app.post('/api/ai/chat', async (request, response) => {
   }
 
   const budget = Number(context.budget);
+  const destination = typeof context.destination === 'string'
+    ? context.destination
+    : context.location;
   const plannerContext = {
     budget: Number.isFinite(budget) && budget >= 0 ? budget : undefined,
     availableFrom: typeof context.availableFrom === 'string' ? context.availableFrom : undefined,
     availableUntil: typeof context.availableUntil === 'string' ? context.availableUntil : undefined,
-    location: typeof context.location === 'string' ? context.location.slice(0, 120) : undefined,
+    location: typeof destination === 'string' ? destination.slice(0, 120) : undefined,
     planningMode: context.planningMode === 'itinerary' ? 'itinerary' : undefined,
     tripDays: Number.isInteger(context.tripDays) && context.tripDays >= 1 && context.tripDays <= 30
       ? context.tripDays
@@ -128,6 +142,9 @@ app.post('/api/ai/chat', async (request, response) => {
   const conversation = history
     .map(({ sender, text }) => `${sender === 'user' ? 'Traveler' : 'Consultant'}: ${text}`)
     .join('\n');
+  const maxSuggestions = plannerContext.planningMode === 'itinerary'
+    ? plannerContext.tripDays * 5
+    : 3;
 
   try {
     const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 60_000 } });
@@ -137,7 +154,7 @@ app.post('/api/ai/chat', async (request, response) => {
         'You are HalalPath, a careful Muslim-friendly travel consultant. Answer the traveler naturally and helpfully.',
         plannerContext.planningMode === 'itinerary'
           ? `The traveler explicitly asked for an itinerary draft. Return 4 to 5 concrete activities for each of the ${plannerContext.tripDays} trip days, with non-overlapping time slots inside the available hours. Keep each day's suggestions in one compact walkable area whenever possible. Spread days across selected destinations for multi-city trips. Prioritize the traveler’s selected interests. Never return an empty suggestions list. If exact prices are uncertain, use costAmount 0 and costLabel "Check venue".`
-          : 'When useful, suggest up to five itinerary activities based on the traveler’s request and planner context.',
+          : `This consultant plans one day at a time, separately from Trip Setup. Use only places in ${plannerContext.location || 'the selected Japan region'}; the current region overrides any different destination mentioned in conversation history. For keyword or itinerary requests, return no more than 3 activities total with non-overlapping times in the available hours and brief descriptions. Keep the reply to one short sentence. For informational questions, answer briefly and only include relevant activities.`,
         'Use only the requested categories; do not add sightseeing, food, or prayer stops unless relevant to the request.',
         'Do not claim a restaurant is halal-certified or a venue is open now unless the traveler supplied that fact. Clearly advise travelers to confirm halal status, prayer times, opening hours, travel time, and prices.',
         'Never invent precise prices. Use costAmount 0 and costLabel "Check venue" when a reliable estimate is unavailable.',
@@ -188,24 +205,30 @@ app.post('/api/ai/chat', async (request, response) => {
           },
           required: ['reply', 'suggestions'],
         },
+        ...(plannerContext.planningMode === 'itinerary' ? {} : { maxOutputTokens: 1024 }),
       },
     };
+    generationRequest.config.responseSchema.properties.suggestions.maxItems = maxSuggestions;
     let result;
-    try {
-      result = await ai.models.generateContent(generationRequest);
-    } catch (error) {
-      const errorStatus = typeof error === 'object' && error !== null && 'status' in error
-        ? Number(error.status)
-        : 0;
-      const errorMessage = error instanceof Error ? error.message.toLowerCase() : '';
-      const isTemporaryFailure = [503, 504].includes(errorStatus)
-        || errorMessage.includes('deadline_exceeded')
-        || errorMessage.includes('timed out')
-        || errorMessage.includes('timeout');
-      if (!isTemporaryFailure) throw error;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        result = await ai.models.generateContent(generationRequest);
+        break;
+      } catch (error) {
+        const errorStatus = typeof error === 'object' && error !== null && 'status' in error
+          ? Number(error.status)
+          : 0;
+        const errorMessage = error instanceof Error ? error.message.toLowerCase() : '';
+        const isTemporaryFailure = [503, 504].includes(errorStatus)
+          || errorMessage.includes('deadline_exceeded')
+          || errorMessage.includes('timed out')
+          || errorMessage.includes('timeout');
+        const maxRetries = errorStatus === 503 ? 2 : 1;
+        if (!isTemporaryFailure || attempt >= maxRetries) throw error;
 
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      result = await ai.models.generateContent(generationRequest);
+        const delay = errorStatus === 503 ? 1000 * (attempt + 1) : 500;
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
     }
 
     if (!result.text) {
@@ -217,7 +240,7 @@ app.post('/api/ai/chat', async (request, response) => {
       typeof generated.reply !== 'string' ||
       !Array.isArray(generated.suggestions) ||
       (plannerContext.planningMode === 'itinerary' && generated.suggestions.length < plannerContext.tripDays * 4) ||
-      generated.suggestions.length > (plannerContext.planningMode === 'itinerary' ? plannerContext.tripDays * 5 : 5)
+      generated.suggestions.length > maxSuggestions
     ) {
       throw new Error('Gemini returned an unexpected response shape.');
     }
@@ -251,17 +274,24 @@ app.post('/api/ai/chat', async (request, response) => {
 
     response.json({ reply: generated.reply.slice(0, 3000), suggestions });
   } catch (error) {
-    console.error('AI travel consultant request failed:', error);
-    const errorStatus = typeof error === 'object' && error !== null && 'status' in error
-      ? String(error.status).toUpperCase()
-      : '';
-    const errorMessage = error instanceof Error ? error.message.toLowerCase() : '';
-    const errorDetails = `${errorStatus} ${errorMessage}`;
+    const geminiError = describeGeminiError(error, apiKey);
+    console.error('Gemini travel consultant request failed:', geminiError);
+    const errorStatus = geminiError.status === 'unknown' ? '' : geminiError.status;
+    const errorMessage = geminiError.message;
+    const errorDetails = `${errorStatus} ${errorMessage}`.toLowerCase();
     const message = errorStatus === '429'
       || errorDetails.includes('quota')
       || errorDetails.includes('resource_exhausted')
       ? 'Gemini is at its request limit right now. Please wait a bit and try again.'
-      : errorStatus === '401'
+      : errorStatus === '503'
+        ? 'Gemini is temporarily experiencing high demand. Please wait briefly and retry.'
+      : errorStatus === '400' && (
+        errorDetails.includes('api_key_invalid')
+        || errorDetails.includes('api key not valid')
+        || errorDetails.includes('invalid api key')
+      )
+        ? 'Gemini rejected the API key. Check GEMINI_API_KEY in the server environment.'
+        : errorStatus === '401'
         || errorStatus === '403'
         || errorDetails.includes('unauthenticated')
         || errorDetails.includes('permission_denied')
@@ -269,8 +299,7 @@ app.post('/api/ai/chat', async (request, response) => {
         : errorStatus === '404'
           || errorDetails.includes('model not found')
           ? 'The configured Gemini model was not found. Check GEMINI_MODEL in .env.local.'
-          : errorStatus === '503'
-            || errorStatus === '504'
+          : errorStatus === '504'
             || errorDetails.includes('deadline_exceeded')
             || errorDetails.includes('timeout')
             || errorDetails.includes('timed out')
@@ -372,11 +401,10 @@ app.post('/api/ai/price-estimate', async (request, response) => {
       explanation: estimate.explanation.slice(0, 500),
     });
   } catch (error) {
-    console.error('AI price estimate request failed:', error);
-    const errorMessage = error instanceof Error ? error.message.toLowerCase() : '';
-    const errorStatus = typeof error === 'object' && error !== null && 'status' in error
-      ? String(error.status)
-      : '';
+    const geminiError = describeGeminiError(error, apiKey);
+    console.error('Gemini price estimate request failed:', geminiError);
+    const errorMessage = geminiError.message.toLowerCase();
+    const errorStatus = geminiError.status === 'unknown' ? '' : geminiError.status;
     const message = errorStatus === '401' || errorStatus === '403'
       ? 'Gemini rejected the API key or access to the configured model. Check the key, model, and project permissions.'
       : errorStatus === '429'
@@ -602,11 +630,10 @@ app.post('/api/ai/itinerary-import', express.text({ limit: '64kb', type: 'text/p
       activities,
     });
   } catch (error) {
-    console.error('AI itinerary import request failed:', error);
-    const errorStatus = error && typeof error === 'object' && 'status' in error
-      ? String(error.status).toUpperCase()
-      : '';
-    const errorMessage = error instanceof Error ? error.message : '';
+    const geminiError = describeGeminiError(error, apiKey);
+    console.error('Gemini itinerary import request failed:', geminiError);
+    const errorStatus = geminiError.status === 'unknown' ? '' : geminiError.status;
+    const errorMessage = geminiError.message;
     const errorDetails = `${errorStatus} ${errorMessage}`.toLowerCase();
     const userMessage = errorDetails.includes('quota')
       || errorDetails.includes('resource_exhausted')

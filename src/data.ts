@@ -62,24 +62,3 @@ export const PRAYER_SCHEDULE: PrayerTime[] = [
   { name: 'Maghrib', time: '04:35 PM', iconName: 'wb_sunny' },
   { name: 'Isha', time: '06:05 PM', iconName: 'bedtime' }
 ];
-
-export const CHEAPER_ALTERNATIVES = [
-  {
-    id: 'alt-1',
-    name: 'Halal Bento Corner',
-    originalCost: 8500,
-    alternativeCost: 1200,
-    savings: 7300,
-    tags: ['Quick Pick', 'Fresh Daily'],
-    description: 'Swapping to one of these options will save you an average of ¥7,000, which can be reallocated to your Nara Day Trip or Souvenir fund.'
-  },
-  {
-    id: 'alt-2',
-    name: 'Street Food Stall',
-    originalCost: 8500,
-    alternativeCost: 800,
-    savings: 7700,
-    tags: ['Authentic', 'Local Favorite'],
-    description: 'Delicious halal-certified yakitori skewers and street snacks at the food alley.'
-  }
-];

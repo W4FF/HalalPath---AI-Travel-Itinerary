@@ -81,6 +81,10 @@
 .explore__location-icon { @apply w-4 h-4 text-emerald-700; }
 .explore__location-field input { @apply min-w-0 grow bg-transparent text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none placeholder:text-slate-400; }
 .explore__trip-focus { @apply flex flex-col gap-2 rounded-2xl border border-emerald-100 bg-emerald-50/70 px-4 py-3 text-[10px] font-semibold leading-relaxed text-emerald-900; }
+.explore__regional-shortcuts { @apply flex flex-wrap gap-2; }
+.explore__regional-btn { @apply inline-flex items-center justify-center rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-800 hover:shadow-md active:translate-y-0 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600; }
+.explore__regional-btn--active { @apply border-emerald-700 bg-emerald-700 text-white shadow-md; }
+.explore__regional-btn--active:hover { @apply border-emerald-800 bg-emerald-800 text-white; }
 .explore__prefecture-suggestions { @apply flex flex-wrap items-center gap-1.5; }
 .explore__prefecture-suggestions > span { @apply mr-1 text-[9px] font-bold uppercase tracking-wider text-emerald-800; }
 .explore__prefecture-suggestions button { @apply rounded-full border border-emerald-200 bg-white px-3 py-1 text-[10px] font-bold text-emerald-800 hover:border-emerald-500 hover:bg-emerald-100; }
