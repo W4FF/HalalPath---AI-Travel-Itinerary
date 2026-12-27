@@ -35,6 +35,13 @@ export interface AiItineraryImport {
   activities: Array<Omit<Activity, 'id'> & { id?: string }>;
 }
 
+export interface AiIngredientResult {
+  name: string;
+  translation: string;
+  status: 'halal' | 'shubhah' | 'haram';
+  explanation: string;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -189,6 +196,48 @@ export async function requestPlacePriceEstimate(request: {
     explanation: `Google Places lists this venue as ${illustrativeRange.label}. This JPY range is an illustrative planning estimate, not the venue’s listed price.`,
     source: 'Illustrative Google price tier',
   };
+}
+
+export async function requestIngredientReview(contents: string): Promise<AiIngredientResult[]> {
+  const response = await fetch(getApiUrl('/api/ai/ingredient-review'), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/plain',
+      Accept: 'application/json',
+    },
+    body: contents,
+    signal: AbortSignal.timeout(100_000),
+  });
+
+  const result: unknown = await response.json();
+  if (!response.ok) {
+    const errorMessage = isRecord(result) && typeof result.error === 'string'
+      ? result.error
+      : 'Ingredient review failed.';
+    throw new Error(errorMessage);
+  }
+
+  if (!isRecord(result) || !Array.isArray(result.ingredients)) {
+    throw new Error('The AI returned an invalid ingredient review.');
+  }
+
+  return result.ingredients.map((item, index) => {
+    if (
+      !isRecord(item)
+      || typeof item.name !== 'string'
+      || typeof item.translation !== 'string'
+      || !['halal', 'shubhah', 'haram'].includes(String(item.status))
+      || typeof item.explanation !== 'string'
+    ) {
+      throw new Error(`The AI returned an invalid ingredient result at row ${index + 1}.`);
+    }
+    return {
+      name: item.name,
+      translation: item.translation,
+      status: item.status as AiIngredientResult['status'],
+      explanation: item.explanation,
+    };
+  });
 }
 
 export async function requestAiItineraryImport(contents: string): Promise<AiItineraryImport> {

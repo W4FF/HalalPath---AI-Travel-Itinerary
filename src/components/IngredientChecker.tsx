@@ -1,63 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import './IngredientChecker.css';
 import { AlertTriangle, Camera, CheckCircle2, CircleHelp, ImageUp, Leaf, LoaderCircle, ScanLine, ShieldAlert } from 'lucide-react';
-
-type IngredientStatus = 'halal' | 'shubhah' | 'haram';
-
-interface IngredientResult {
-  name: string;
-  status: IngredientStatus;
-  explanation: string;
-}
-
-const haramPatterns = [
-  /\b(pork|pig|swine|lard|bacon|ham)\b/i,
-  /\b(alcohol|ethanol|wine|beer|rum|brandy|vodka|whisky|whiskey|gin|sake|mirin)\b/i,
-];
-
-const uncertainPatterns = [
-  /\b(gelatin|gelatine|e441)\b/i,
-  /\b(e471|mono\s*[- ]?and\s*[- ]?diglycerides|monoglycerides|diglycerides)\b/i,
-  /\b(glycerin|glycerine|glycerol|enzymes?|rennet|whey|collagen|animal|meat|chicken|beef|lamb|mutton|tallow)\b/i,
-  /\b(natural flavors?|natural flavours?|flavorings?|flavourings?)\b/i,
-  /\b(carmine|cochineal|shellac)\b/i,
-];
-
-const plantPatterns = [
-  /\b(plant[- ]based|vegetable|fruit|vegan|water|salt|sugar|glucose|fructose|corn|wheat|rice|oats?|soy|soya|beans?|peas?|potato|tomato|onion|garlic|cocoa|cacao|chocolate|herbs?|spices?|starch|pectin|cellulose|olive oil|sunflower oil|palm oil|canola oil|rapeseed oil|coconut oil|citric acid|baking soda|yeast)\b/i,
-];
-
-function classifyIngredient(name: string): IngredientResult {
-  if (haramPatterns.some((pattern) => pattern.test(name))) {
-    return {
-      name,
-      status: 'haram',
-      explanation: 'This term matches an ingredient commonly considered impermissible, such as pork-derived ingredients or alcohol.',
-    };
-  }
-
-  if (uncertainPatterns.some((pattern) => pattern.test(name))) {
-    return {
-      name,
-      status: 'shubhah',
-      explanation: 'Its source or preparation can vary. Check the manufacturer or look for reliable halal certification.',
-    };
-  }
-
-  if (plantPatterns.some((pattern) => pattern.test(name))) {
-    return {
-      name,
-      status: 'halal',
-      explanation: 'This appears to be a plant-based or commonly permissible ingredient; processing and other ingredients still matter.',
-    };
-  }
-
-  return {
-    name,
-    status: 'shubhah',
-    explanation: 'This checker cannot confirm the source or halal status of this ingredient. Verify it with the manufacturer or a trusted halal authority.',
-  };
-}
+import { classifyIngredient, isRecognizedIngredientKeyword, sanitizeJapaneseOcrText, splitIngredientList, translateJapaneseIngredient, type IngredientResult, type IngredientStatus } from '../utils/ingredientChecker';
 
 const statusLabels: Record<IngredientStatus, string> = {
   halal: 'Likely halal',
@@ -71,6 +15,24 @@ const statusIcons = {
   haram: ShieldAlert,
 };
 
+const demoLabels = [
+  {
+    label: 'Likely halal',
+    status: 'halal' as IngredientStatus,
+    text: '水、砂糖、植物油、トマト、塩',
+  },
+  {
+    label: 'Shubhah',
+    status: 'shubhah' as IngredientStatus,
+    text: '乳化剤、ショートニング、マーガリン、ゼラチン、醤油',
+  },
+  {
+    label: 'Haram',
+    status: 'haram' as IngredientStatus,
+    text: '豚肉、豚脂、ラード、みりん、日本酒',
+  },
+];
+
 export default function IngredientChecker() {
   const [ingredients, setIngredients] = useState('');
   const [results, setResults] = useState<IngredientResult[] | null>(null);
@@ -80,6 +42,7 @@ export default function IngredientChecker() {
   const [photoPreview, setPhotoPreview] = useState('');
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
+  const [scanConfidence, setScanConfidence] = useState<number | null>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
@@ -112,6 +75,7 @@ export default function IngredientChecker() {
     setPhoto(selectedPhoto);
     setResults(null);
     setScanProgress(0);
+    setScanConfidence(null);
   };
 
   const scanPhoto = async () => {
@@ -121,9 +85,10 @@ export default function IngredientChecker() {
     setScanNotice('');
     setIsScanning(true);
     setScanProgress(0);
+    setScanConfidence(null);
     try {
-      const { createWorker } = await import('tesseract.js');
-      const worker = await createWorker('eng', 1, {
+      const { createWorker, PSM } = await import('tesseract.js');
+      const worker = await createWorker('jpn', 1, {
         logger: (message) => {
           if (message.status === 'recognizing text') {
             setScanProgress(Math.round(message.progress * 100));
@@ -132,16 +97,25 @@ export default function IngredientChecker() {
       });
 
       try {
+        await worker.setParameters({
+          tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+        });
         const { data } = await worker.recognize(photo);
-        const recognizedText = data.text.trim();
+        const recognizedText = sanitizeJapaneseOcrText(data.text);
         if (!recognizedText) {
           setError('No text was detected. Try a clearer, well-lit photo of the ingredient label.');
           return;
         }
 
+        const confidence = typeof data.confidence === 'number'
+          ? Math.round(data.confidence)
+          : null;
+        setScanConfidence(confidence);
         setIngredients(recognizedText);
         setResults(null);
-        setScanNotice('Text recognized. Review and edit it to include only the ingredients, then check the list.');
+        setScanNotice(confidence !== null && confidence < 55
+          ? `OCR confidence is low (${confidence}%). The result may contain mistakes. Review and correct every ingredient before checking.`
+          : 'Japanese text recognized locally. English text is excluded. Review and edit the result, then check the list.');
       } finally {
         await worker.terminate();
       }
@@ -157,10 +131,7 @@ export default function IngredientChecker() {
 
   const checkIngredients = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const items = ingredients
-      .split(/[,;\n]+/)
-      .map((item) => item.trim().replace(/^(ingredients?|contains)\s*:\s*/i, '').trim())
-      .filter(Boolean);
+    const items = splitIngredientList(ingredients);
 
     if (items.length === 0) {
       setResults(null);
@@ -169,8 +140,33 @@ export default function IngredientChecker() {
     }
 
     setError('');
-    setScanNotice('');
-    setResults(items.map(classifyIngredient));
+    setScanNotice('Japanese keywords are classified locally; no API, translation quota, or API key is required.');
+    setResults(items.map((item) => {
+      const result = classifyIngredient(item);
+      if (
+        scanConfidence !== null
+        && scanConfidence < 55
+        && result.status === 'shubhah'
+        && !isRecognizedIngredientKeyword(item)
+      ) {
+        return {
+          ...result,
+          translation: translateJapaneseIngredient(item),
+          explanation: 'OCR may have misread this text. It was not matched to a known ingredient keyword; review and edit the original label text.',
+        };
+      }
+      return {
+        ...result,
+        translation: translateJapaneseIngredient(item),
+      };
+    }));
+  };
+
+  const loadDemoLabel = (text: string) => {
+    setIngredients(text);
+    setError('');
+    setScanNotice('Demo ingredient label loaded. Tap “Check ingredients” to classify it.');
+    setResults(null);
   };
 
   const overallStatus: IngredientStatus | null = results
@@ -193,7 +189,7 @@ export default function IngredientChecker() {
         <div className="ingredient-checker__scan">
           <div className="ingredient-checker__scan-copy">
             <h3>Scan with your camera</h3>
-            <p>Take or choose a clear photo of the ingredient label. Text recognition runs in your browser.</p>
+            <p>Take or choose a clear photo of the Japanese ingredient label. OCR and classification both run locally; no API key or translation quota is used.</p>
           </div>
           <div className="ingredient-checker__scan-actions">
             <input
@@ -230,16 +226,34 @@ export default function IngredientChecker() {
                   {isScanning ? `Reading label${scanProgress ? ` ${scanProgress}%` : '…'}` : 'Read label text'}
                 </button>
               </div>
-              <p>Photos stay on this device. The English OCR model may be downloaded the first time you scan.</p>
+              <p>Photos stay on this device. The Japanese OCR model is downloaded once for recognition, but ingredient classification does not require an API.</p>
             </div>
           )}
+        </div>
+        <div className="ingredient-checker__demo" aria-label="Demo ingredient labels">
+          <div>
+            <h3>Try an example label</h3>
+            <p>Use sample Japanese ingredients for a reliable demo.</p>
+          </div>
+          <div className="ingredient-checker__demo-actions">
+            {demoLabels.map((demo) => (
+              <button
+                type="button"
+                key={demo.status}
+                className={`ingredient-checker__demo-button ingredient-checker__demo-button--${demo.status}`}
+                onClick={() => loadDemoLabel(demo.text)}
+              >
+                {demo.label}
+              </button>
+            ))}
+          </div>
         </div>
         <label htmlFor="ingredient-list">Ingredients</label>
         <textarea
           id="ingredient-list"
           value={ingredients}
           onChange={(event) => setIngredients(event.target.value)}
-          placeholder="For example: water, sugar, citric acid, natural flavor"
+          placeholder="例: 水、砂糖、植物油、ゼラチン"
           rows={5}
           aria-describedby="ingredient-input-help"
         />
@@ -287,7 +301,11 @@ export default function IngredientChecker() {
                 <li className={`ingredient-checker__item ingredient-checker__item--${result.status}`} key={`${result.name}-${index}`}>
                   <div className="ingredient-checker__item-heading">
                     <ResultIcon aria-hidden="true" />
-                    <strong>{result.name}</strong>
+                    <strong>
+                      {result.translation && result.translation !== result.name
+                        ? `${result.name} — ${result.translation}`
+                        : result.name}
+                    </strong>
                     <span>{statusLabels[result.status]}</span>
                   </div>
                   <p>{result.explanation}</p>

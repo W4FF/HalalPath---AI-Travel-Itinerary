@@ -66,6 +66,38 @@
   @apply max-h-64 w-full rounded-xl bg-white object-contain;
 }
 
+.ingredient-checker__demo {
+  @apply flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3;
+}
+
+.ingredient-checker__demo h3 {
+  @apply text-xs font-extrabold text-slate-800;
+}
+
+.ingredient-checker__demo p {
+  @apply mt-1 text-[11px] text-slate-500;
+}
+
+.ingredient-checker__demo-actions {
+  @apply flex flex-wrap gap-2;
+}
+
+.ingredient-checker__demo-button {
+  @apply min-h-9 rounded-lg border px-3 py-2 text-[11px] font-bold transition;
+}
+
+.ingredient-checker__demo-button--halal {
+  @apply border-emerald-200 bg-emerald-50 text-emerald-800;
+}
+
+.ingredient-checker__demo-button--shubhah {
+  @apply border-amber-200 bg-amber-50 text-amber-800;
+}
+
+.ingredient-checker__demo-button--haram {
+  @apply border-red-200 bg-red-50 text-red-800;
+}
+
 .ingredient-checker__photo-actions {
   @apply justify-between;
 }
@@ -104,6 +136,10 @@
 
 .ingredient-checker__submit svg {
   @apply h-4 w-4;
+}
+
+.ingredient-checker__submit:disabled {
+  @apply cursor-wait opacity-70;
 }
 
 .ingredient-checker__key {
