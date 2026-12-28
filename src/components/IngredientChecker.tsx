@@ -2,17 +2,20 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import './IngredientChecker.css';
 import { AlertTriangle, Camera, CheckCircle2, CircleHelp, ImageUp, Leaf, LoaderCircle, ScanLine, ShieldAlert } from 'lucide-react';
 import { classifyIngredient, isRecognizedIngredientKeyword, sanitizeJapaneseOcrText, splitIngredientList, translateJapaneseIngredient, type IngredientResult, type IngredientStatus } from '../utils/ingredientChecker';
+import { requestIngredientReview } from '../utils/aiService';
 
 const statusLabels: Record<IngredientStatus, string> = {
   halal: 'Likely halal',
   shubhah: 'Shubhah — check',
   haram: 'Haram ingredient flagged',
+  unrecognized: 'Unrecognized — review',
 };
 
 const statusIcons = {
   halal: CheckCircle2,
   shubhah: CircleHelp,
   haram: ShieldAlert,
+  unrecognized: CircleHelp,
 };
 
 const demoLabels = [
@@ -32,6 +35,29 @@ const demoLabels = [
     text: '豚肉、豚脂、ラード、みりん、日本酒',
   },
 ];
+
+async function compressImageForVision(file: File): Promise<{ base64: string; mimeType: 'image/jpeg' }> {
+  const sourceUrl = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error('The selected image could not be opened.'));
+      element.src = sourceUrl;
+    });
+    const scale = Math.min(1, 1024 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Image compression is unavailable in this browser.');
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+    return { base64: dataUrl, mimeType: 'image/jpeg' };
+  } finally {
+    URL.revokeObjectURL(sourceUrl);
+  }
+}
 
 export default function IngredientChecker() {
   const [ingredients, setIngredients] = useState('');
@@ -72,10 +98,11 @@ export default function IngredientChecker() {
 
     setError('');
     setScanNotice('');
-    setPhoto(selectedPhoto);
+    setIngredients('');
     setResults(null);
-    setScanProgress(0);
     setScanConfidence(null);
+    setScanProgress(0);
+    setPhoto(selectedPhoto);
   };
 
   const scanPhoto = async () => {
@@ -87,37 +114,51 @@ export default function IngredientChecker() {
     setScanProgress(0);
     setScanConfidence(null);
     try {
-      const { createWorker, PSM } = await import('tesseract.js');
-      const worker = await createWorker('jpn', 1, {
-        logger: (message) => {
-          if (message.status === 'recognizing text') {
-            setScanProgress(Math.round(message.progress * 100));
-          }
-        },
-      });
-
+      const compressed = await compressImageForVision(photo);
       try {
-        await worker.setParameters({
-          tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+        const review = await requestIngredientReview(compressed.base64, compressed.mimeType);
+        setIngredients(review.rawText);
+        setResults(review.items.map((item) => ({
+          name: item.jp,
+          translation: item.en,
+          status: item.status,
+          explanation: item.reason,
+        })));
+        setScanNotice(review.items.length
+          ? 'Read from the photo and isolated the ingredient list.'
+          : 'The photo was checked, but no usable ingredient list was found.');
+      } catch {
+        setScanNotice('Switched to on-device offline scanner');
+        const { createWorker, PSM } = await import('tesseract.js');
+        const worker = await createWorker('jpn', 1, {
+          logger: (message) => {
+            if (message.status === 'recognizing text') {
+              setScanProgress(Math.round(message.progress * 100));
+            }
+          },
         });
-        const { data } = await worker.recognize(photo);
-        const recognizedText = sanitizeJapaneseOcrText(data.text);
-        if (!recognizedText) {
-          setError('No text was detected. Try a clearer, well-lit photo of the ingredient label.');
-          return;
+        try {
+          await worker.setParameters({
+            tessedit_pageseg_mode: PSM.SPARSE_TEXT,
+          });
+          const { data } = await worker.recognize(photo);
+          const recognizedText = sanitizeJapaneseOcrText(data.text);
+          if (!recognizedText) {
+            setError('No text was detected. Try a clearer, well-lit photo of the ingredient label.');
+            return;
+          }
+          const confidence = typeof data.confidence === 'number'
+            ? Math.round(data.confidence)
+            : null;
+          setScanConfidence(confidence);
+          setIngredients(recognizedText);
+          setResults(null);
+          setScanNotice(confidence !== null && confidence < 55
+            ? `Switched to on-device offline scanner. OCR confidence is low (${confidence}%). Review and edit the ingredient text.`
+            : 'Switched to on-device offline scanner. Review and edit the recognized ingredient text.');
+        } finally {
+          await worker.terminate();
         }
-
-        const confidence = typeof data.confidence === 'number'
-          ? Math.round(data.confidence)
-          : null;
-        setScanConfidence(confidence);
-        setIngredients(recognizedText);
-        setResults(null);
-        setScanNotice(confidence !== null && confidence < 55
-          ? `OCR confidence is low (${confidence}%). The result may contain mistakes. Review and correct every ingredient before checking.`
-          : 'Japanese text recognized locally. English text is excluded. Review and edit the result, then check the list.');
-      } finally {
-        await worker.terminate();
       }
     } catch (scanError) {
       setScanNotice('');
@@ -143,18 +184,6 @@ export default function IngredientChecker() {
     setScanNotice('Japanese keywords are classified locally; no API, translation quota, or API key is required.');
     setResults(items.map((item) => {
       const result = classifyIngredient(item);
-      if (
-        scanConfidence !== null
-        && scanConfidence < 55
-        && result.status === 'shubhah'
-        && !isRecognizedIngredientKeyword(item)
-      ) {
-        return {
-          ...result,
-          translation: translateJapaneseIngredient(item),
-          explanation: 'OCR may have misread this text. It was not matched to a known ingredient keyword; review and edit the original label text.',
-        };
-      }
       return {
         ...result,
         translation: translateJapaneseIngredient(item),
@@ -170,7 +199,13 @@ export default function IngredientChecker() {
   };
 
   const overallStatus: IngredientStatus | null = results
-    ? results.some((item) => item.status === 'haram')
+    ? results.some((item) => item.status === 'unrecognized')
+      ? results.some((item) => item.status === 'haram')
+        ? 'haram'
+        : results.some((item) => item.status === 'shubhah')
+          ? 'shubhah'
+          : 'unrecognized'
+      : results.some((item) => item.status === 'haram')
       ? 'haram'
       : results.some((item) => item.status === 'shubhah')
         ? 'shubhah'
@@ -189,7 +224,7 @@ export default function IngredientChecker() {
         <div className="ingredient-checker__scan">
           <div className="ingredient-checker__scan-copy">
             <h3>Scan with your camera</h3>
-            <p>Take or choose a clear photo of the Japanese ingredient label. OCR and classification both run locally; no API key or translation quota is used.</p>
+            <p>Take or choose a clear photo of the Japanese ingredient label. The photo is resized and checked with Gemini first, then can fall back to local OCR.</p>
           </div>
           <div className="ingredient-checker__scan-actions">
             <input
@@ -226,7 +261,7 @@ export default function IngredientChecker() {
                   {isScanning ? `Reading label${scanProgress ? ` ${scanProgress}%` : '…'}` : 'Read label text'}
                 </button>
               </div>
-              <p>Photos stay on this device. The Japanese OCR model is downloaded once for recognition, but ingredient classification does not require an API.</p>
+              <p>The resized photo is sent to the configured server for ingredient vision analysis. If the online scan fails, the Japanese OCR model is downloaded once and runs on this device.</p>
             </div>
           )}
         </div>
@@ -262,7 +297,7 @@ export default function IngredientChecker() {
         </p>
         {error && <p className="ingredient-checker__error" role="alert">{error}</p>}
         {scanNotice && <p className="ingredient-checker__hint" role="status">{scanNotice}</p>}
-        <button type="submit" className="ingredient-checker__submit">
+        <button type="submit" className="ingredient-checker__submit" disabled={isScanning}>
           <ScanLine aria-hidden="true" /> Check ingredients
         </button>
       </form>
@@ -280,6 +315,10 @@ export default function IngredientChecker() {
           <ShieldAlert aria-hidden="true" />
           <div><h3>Haram flagged</h3><p>Terms such as pork-derived ingredients or alcohol.</p></div>
         </article>
+        <article className="ingredient-checker__key-card ingredient-checker__key-card--unrecognized">
+          <CircleHelp aria-hidden="true" />
+          <div><h3>Unrecognized</h3><p>OCR noise or unknown fragments are kept out of the shubhah list for review.</p></div>
+        </article>
       </div>
 
       {results && overallStatus && (
@@ -295,7 +334,7 @@ export default function IngredientChecker() {
             </div>
           </div>
           <ul className="ingredient-checker__list">
-            {results.map((result, index) => {
+            {results.filter((result) => result.status !== 'unrecognized').map((result, index) => {
               const ResultIcon = statusIcons[result.status];
               return (
                 <li className={`ingredient-checker__item ingredient-checker__item--${result.status}`} key={`${result.name}-${index}`}>
@@ -313,6 +352,19 @@ export default function IngredientChecker() {
               );
             })}
           </ul>
+          {results.some((result) => result.status === 'unrecognized') && (
+            <details className="ingredient-checker__unrecognized">
+              <summary>Could not identify — review text</summary>
+              <ul>
+                {results.filter((result) => result.status === 'unrecognized').map((result, index) => (
+                  <li key={`${result.name}-${index}`}>
+                    <strong>{result.name}</strong>
+                    {result.translation && <span>{result.translation}</span>}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </section>
       )}
 

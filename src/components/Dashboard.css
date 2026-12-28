@@ -124,8 +124,32 @@
   @apply text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-100 px-2.5 py-1 rounded-full uppercase tracking-wider;
 }
 
+.dashboard__budget-status--under {
+  @apply text-emerald-700 bg-emerald-50 border-emerald-100;
+}
+
+.dashboard__budget-status--over {
+  @apply text-rose-700 bg-rose-50 border-rose-100;
+}
+
 .dashboard__budget-details {
   @apply grow flex flex-col justify-end;
+}
+
+.dashboard__budget-metrics {
+  @apply grid grid-cols-3 gap-2 mb-3;
+}
+
+.dashboard__budget-metrics div {
+  @apply flex min-w-0 flex-col rounded-xl bg-slate-50 p-2;
+}
+
+.dashboard__budget-metrics span {
+  @apply text-[9px] font-bold uppercase tracking-wider text-slate-400;
+}
+
+.dashboard__budget-metrics strong {
+  @apply mt-1 truncate text-xs font-black text-slate-800;
 }
 
 .dashboard__budget-amount {
@@ -148,12 +172,24 @@
   @apply bg-emerald-600 h-full rounded-full transition-all duration-500;
 }
 
+.dashboard__progress-value--near-limit {
+  @apply bg-amber-500;
+}
+
+.dashboard__progress-value--over {
+  @apply bg-rose-600;
+}
+
 .dashboard__budget-summary {
   @apply text-xs text-slate-500 flex justify-between font-bold;
 }
 
 .dashboard__budget-summary--over {
   @apply text-rose-700;
+}
+
+.dashboard__budget-plan-note {
+  @apply mt-2 text-[10px] font-bold text-slate-500;
 }
 
 .dashboard__next-up {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyIngredient, isRecognizedIngredientKeyword, sanitizeJapaneseOcrText, splitIngredientList, translateJapaneseIngredient } from '../src/utils/ingredientChecker.ts';
+import { classifyIngredient, isRecognizedIngredientKeyword, sanitizeJapaneseOcrText, sliceIngredientSection, splitIngredientList, translateJapaneseIngredient } from '../src/utils/ingredientChecker.ts';
 
 test('classifies Japanese haram terms', () => {
   assert.equal(classifyIngredient('豚肉').status, 'haram');
@@ -22,7 +22,7 @@ test('splits Japanese OCR ingredient text', () => {
 test('removes English text and ASCII characters from OCR output', () => {
   assert.equal(
     sanitizeJapaneseOcrText('原材料名：砂糖、植物油\nIngredients: sugar, oil\n豚肉'),
-    '原材料名：砂糖、植物油\n豚肉',
+    '砂糖、植物油\n豚肉',
   );
 });
 
@@ -65,4 +65,30 @@ test('distinguishes recognized keywords from OCR gibberish', () => {
   assert.equal(isRecognizedIngredientKeyword('ゼラチン'), true);
   assert.equal(isRecognizedIngredientKeyword('砂糖'), true);
   assert.equal(isRecognizedIngredientKeyword('詳細口計表示'), false);
+});
+
+test('slices OCR text to the ingredients section only', () => {
+  assert.equal(
+    sliceIngredientSection('商品名：サンプル\n原材料名：砂糖、植物油、ゼラチン\n内容量：100g\n賞味期限：2027.01'),
+    '砂糖、植物油、ゼラチン',
+  );
+});
+
+test('keeps parenthetical allergen groups intact while splitting', () => {
+  assert.deepEqual(
+    splitIngredientList('原材料名：砂糖、小麦粉（アーモンド・乳成分）・植物油'),
+    ['砂糖', '小麦粉（アーモンド・乳成分）', '植物油'],
+  );
+});
+
+test('filters particles and packaging noise instead of classifying them', () => {
+  assert.deepEqual(
+    splitIngredientList('原材料名：と、の、紙、プラ、砂糖'),
+    ['砂糖'],
+  );
+});
+
+test('routes unknown OCR fragments to unrecognized', () => {
+  assert.equal(classifyIngredient('詳細口計表示').status, 'unrecognized');
+  assert.equal(classifyIngredient('ランダムノイズ').status, 'unrecognized');
 });

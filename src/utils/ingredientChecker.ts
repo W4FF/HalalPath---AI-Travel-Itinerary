@@ -1,4 +1,4 @@
-export type IngredientStatus = 'halal' | 'shubhah' | 'haram';
+export type IngredientStatus = 'halal' | 'shubhah' | 'haram' | 'unrecognized';
 
 export interface IngredientResult {
   name: string;
@@ -8,7 +8,7 @@ export interface IngredientResult {
 }
 
 export function sanitizeJapaneseOcrText(text: string): string {
-  return text
+  return sliceIngredientSection(text)
     .replace(/\r/g, '')
     .split('\n')
     .map((line) => line
@@ -17,6 +17,37 @@ export function sanitizeJapaneseOcrText(text: string): string {
       .trim())
     .filter((line) => /[ぁ-んァ-ヶ一-龯々〆〇]/u.test(line))
     .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export function sliceIngredientSection(text: string): string {
+  const normalized = text.replace(/\r/g, '').trim();
+  if (!normalized) return '';
+
+  const headerMatch = normalized.match(/原材料名|原材料原料名|ingredients?/i);
+  let section = headerMatch?.index !== undefined
+    ? normalized.slice(headerMatch.index + headerMatch[0].length).replace(/^\s*[：:]/, '')
+    : normalized;
+
+  const footerPatterns = [
+    '内容量',
+    '賞味期限',
+    '消費期限',
+    '保存方法',
+    '製造者',
+    '販売者',
+    '栄養成分',
+  ];
+  const footerIndex = footerPatterns.reduce((firstIndex, footer) => {
+    const index = section.indexOf(footer);
+    return index >= 0 && (firstIndex < 0 || index < firstIndex) ? index : firstIndex;
+  }, -1);
+  if (footerIndex >= 0) section = section.slice(0, footerIndex);
+
+  return section
+    .replace(/[（(]\s*(原材料|ingredients)[^）)]*[）)]/gi, '')
+    .replace(/[^\S\n]+/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -162,20 +193,59 @@ export function classifyIngredient(name: string): IngredientResult {
 
   return {
     name,
-    status: 'shubhah',
-    explanation: 'This checker cannot confirm the source or halal status of this ingredient. Verify it with the manufacturer or a trusted halal authority.',
+    status: 'unrecognized',
+    explanation: 'Could not identify this text as a known ingredient. Review the original label or OCR text.',
   };
 }
 
 export function splitIngredientList(text: string): string[] {
-  return text
-    .replace(/[A-Za-z0-9]/g, '')
-    .replace(/[（(]\s*原材料[^）)]*[）)]/g, '')
-    .split(/[,;、。／/｜\n]+/)
+  const section = sliceIngredientSection(text);
+  if (!section) return [];
+
+  const particles = new Set(['と', 'の', 'に', 'を', 'は', 'が', 'で', 'も']);
+  const noisePatterns = [
+    /^紙$/,
+    /^プラ$/,
+    /直射日光/,
+    /高温多湿/,
+    /開封後/,
+    /^内容量/,
+    /^賞味期限/,
+    /^消費期限/,
+    /^保存方法/,
+    /^製造者/,
+    /^販売者/,
+    /^栄養成分/,
+  ];
+
+  const splitOutsideParentheses = (value: string): string[] => {
+    const items: string[] = [];
+    let current = '';
+    let depth = 0;
+    for (const character of value) {
+      if (character === '（' || character === '(') depth += 1;
+      if (character === '）' || character === ')') depth = Math.max(0, depth - 1);
+      if ((character === '、' || character === '・' || character === '／' || character === '/' || character === ',' || character === '，' || character === '|' || character === '\n' || character === '。') && depth === 0) {
+        if (current.trim()) items.push(current.trim());
+        current = '';
+      } else {
+        current += character;
+      }
+    }
+    if (current.trim()) items.push(current.trim());
+    return items;
+  };
+
+  return splitOutsideParentheses(section)
     .flatMap((item) => item
       .replace(/^\s*(原材料名?|原材料の一部|原材料として使用|contains?|ingredients?)\s*[:：]\s*/i, '')
-      .replace(/[（）()[\]{}]/g, ' ')
+      .replace(/[【】[\]{}]/g, ' ')
       .split(/\s{2,}/))
     .map((item) => item.trim())
-    .filter((item) => Boolean(item) && !/^(詳細.*(成分|口計|表示)|原材料名?|内容量|賞味期限|保存方法|この商品|アレルギー)/.test(item));
+    .filter((item) =>
+      item.length > 0
+      && !particles.has(item)
+      && item.length <= 160
+      && !noisePatterns.some((pattern) => pattern.test(item))
+      && !/^(詳細.*(成分|口計|表示)|原材料名?|アレルギー)/.test(item));
 }

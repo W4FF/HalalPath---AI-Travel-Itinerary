@@ -8,7 +8,7 @@ import { logError, safeSync } from './utils/errorHandler';
 import { getCurrentUser, signOut } from './utils/authService';
 import { getTodayDateString, isDateString } from './utils/itineraryDate';
 import { addDaysToDate } from './utils/itineraryDate';
-import { deriveItineraryBudget } from './utils/budgetPlanning';
+import { deriveBudgetSummary } from './utils/budgetPlanning';
 import { inferTripPrefecture } from './utils/tripPrefecture';
 import { OptimizedRouteLeg } from './utils/routeOptimizer';
 
@@ -62,7 +62,7 @@ function isActivity(value: unknown): value is Activity {
     && typeof activity.timeRange === 'string'
     && typeof activity.title === 'string'
     && typeof activity.description === 'string'
-    && ['Sightseeing', 'Halal Food', 'Dining', 'Prayer', 'Transit'].includes(String(activity.category))
+    && ['Sightseeing', 'Halal Food', 'Dining', 'Shopping', 'Prayer', 'Transit'].includes(String(activity.category))
     && typeof activity.costLabel === 'string'
     && typeof activity.costAmount === 'number'
     && Number.isFinite(activity.costAmount)
@@ -230,10 +230,6 @@ export default function App() {
   const [budgetPlan, setBudgetPlan] = useState<BudgetPlan>(() => {
     return DEFAULT_BUDGET_PLAN;
   });
-  const effectiveBudgetPlan = useMemo(
-    () => deriveItineraryBudget(itinerary, budgetPlan.Shopping, budgetPlan['Public transport']),
-    [itinerary, budgetPlan.Shopping, budgetPlan['Public transport']],
-  );
   const exploreFocusPrefecture = useMemo(
     () => inferTripPrefecture(tripDestination, itinerary),
     [tripDestination, itinerary],
@@ -241,6 +237,10 @@ export default function App() {
   const [expenses, setExpenses] = useState<Expense[]>(() => {
     return [];
   });
+  const budgetSummary = useMemo(
+    () => deriveBudgetSummary(itinerary, budgetPlan, expenses),
+    [itinerary, budgetPlan, expenses],
+  );
   const [transitOrigins, setTransitOrigins] = useState<Record<number, TransitOrigin>>(() => {
     return {};
   });
@@ -734,27 +734,26 @@ export default function App() {
             totals.Food += activity.costAmount;
           } else if (activity.category === 'Sightseeing' || activity.category === 'Prayer') {
             totals['Entry ticket'] += activity.costAmount;
+          } else if (activity.category === 'Shopping') {
+            totals.Shopping += activity.costAmount;
           } else if (activity.category === 'Transit') {
-            totals['Public transport'] += activity.costAmount;
+            totals['Public transport'] += activity.transportFare ?? activity.costAmount;
           }
-          totals['Public transport'] += activity.transportFare ?? 0;
         });
 
-        if (costHandling === 'planned') {
-          setBudgetPlan((current) => ({
-            Food: Math.max(current.Food, totals.Food),
-            'Public transport': Math.max(current['Public transport'], totals['Public transport']),
-            Shopping: current.Shopping,
-            'Entry ticket': Math.max(current['Entry ticket'], totals['Entry ticket']),
-          }));
-        } else {
+        if (costHandling === 'spent') {
           const importedExpenses: Expense[] = activities.flatMap((activity, index) => {
-            if (activity.costAmount <= 0) return [];
+            const actualAmount = activity.category === 'Transit'
+              ? activity.transportFare ?? activity.costAmount
+              : activity.costAmount;
+            if (actualAmount <= 0) return [];
             const category: Expense['category'] | null =
               activity.category === 'Dining' || activity.category === 'Halal Food'
                 ? 'Food'
                 : activity.category === 'Sightseeing' || activity.category === 'Prayer'
                   ? 'Entry ticket'
+                  : activity.category === 'Shopping'
+                    ? 'Shopping'
                   : activity.category === 'Transit'
                     ? 'Public transport'
                     : null;
@@ -764,7 +763,7 @@ export default function App() {
               id: `import-expense-${Date.now()}-${index}`,
               title: activity.title,
               category,
-              amount: activity.costAmount,
+              amount: actualAmount,
               time: `${dayDate} · imported itinerary`,
             }];
           });
@@ -1064,8 +1063,9 @@ export default function App() {
             onNavigateToTab={setActiveTab}
             onOpenPrayerTimes={() => setSubScreen('prayer-times')}
             onOpenBudgetAnalysis={() => setSubScreen('budget-analysis')}
-            budgetTotal={Object.values(effectiveBudgetPlan).reduce((sum, amount) => sum + amount, 0)}
-            budgetSpent={expenses.reduce((sum, expense) => sum + expense.amount, 0)}
+            budgetTotal={budgetSummary.targetTotal}
+            budgetPlanned={budgetSummary.plannedTotal}
+            budgetSpent={budgetSummary.actualTotal}
           />
         )}
 
@@ -1085,8 +1085,10 @@ export default function App() {
             onImportFile={handleImportItinerary}
             tripStartDate={tripStartDate}
             onTripStartDateChange={setTripStartDate}
-            budgetTotal={Object.values(effectiveBudgetPlan).reduce((sum, amount) => sum + amount, 0)}
-            budgetSpent={expenses.reduce((sum, expense) => sum + expense.amount, 0)}
+            budgetTotal={budgetSummary.targetTotal}
+            budgetPlanned={budgetSummary.plannedTotal}
+            budgetSpent={budgetSummary.actualTotal}
+            onAddExpense={(expense) => setExpenses((current) => [expense, ...current])}
             dayCount={itineraryDayCount}
             selectedDay={selectedItineraryDay}
             onSelectDay={setSelectedItineraryDay}
@@ -1147,7 +1149,7 @@ export default function App() {
           endDate={tripEndDate}
           activities={itinerary}
           transitOrigins={transitOrigins}
-          plannedBudget={effectiveBudgetPlan}
+          plannedBudget={budgetPlan}
           expenses={expenses}
           onImportFile={handleImportItinerary}
         />

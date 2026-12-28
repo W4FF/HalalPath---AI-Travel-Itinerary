@@ -5,6 +5,7 @@ import { formatJapanDate, formatJapanTime, formatPrayerTime, getJapanDateKey, ge
 import { formatTripDate } from '../utils/itineraryDate';
 import { getDashboardActivity } from '../utils/dashboardActivity';
 import { getPrayerCity } from '../utils/itineraryScheduling';
+import { getPlanStatus, getSpendStatus } from '../utils/budgetPlanning';
 import type { Activity } from '../types';
 
 export interface JapanEvent {
@@ -88,6 +89,7 @@ interface DashboardProps {
   onOpenPrayerTimes: () => void;
   onOpenBudgetAnalysis: () => void;
   budgetTotal: number;
+  budgetPlanned: number;
   budgetSpent: number;
 }
 
@@ -102,6 +104,7 @@ export default function Dashboard({
   onOpenPrayerTimes,
   onOpenBudgetAnalysis,
   budgetTotal,
+  budgetPlanned,
   budgetSpent,
 }: DashboardProps) {
   const [now, setNow] = useState(() => new Date());
@@ -169,11 +172,14 @@ export default function Dashboard({
 
   // --- Dynamic Budget Calculations ---
   const budgetRemaining = budgetTotal - budgetSpent;
+  const plannedRemaining = budgetTotal - budgetPlanned;
+  const plannedStatus = getPlanStatus(budgetTotal, budgetPlanned);
+  const spendStatus = getSpendStatus(budgetTotal, budgetSpent);
   const budgetPercent = budgetTotal > 0
     ? Math.min(100, Math.round((budgetSpent / budgetTotal) * 100))
     : budgetSpent > 0 ? 100 : 0;
 
-  const isBudgetOver = budgetRemaining < 0;
+  const isBudgetOver = spendStatus === 'over';
   const isBudgetDanger = budgetPercent >= 90;
   const isBudgetWarning = budgetPercent >= 70 && budgetPercent < 90;
 
@@ -285,19 +291,31 @@ export default function Dashboard({
                 Trip Budget
               </h3>
             </div>
-            <span className="dashboard__budget-status">Japan</span>
+            <span className={`dashboard__budget-status dashboard__budget-status--${plannedStatus}`}>
+              {plannedStatus === 'over' ? 'Over Budget' : 'Below Budget'}
+            </span>
           </div>
 
           <div className="dashboard__budget-details">
-            <div className="dashboard__budget-amount">
-              <span className="dashboard__budget-total">¥{budgetSpent.toLocaleString()}</span>
-              <span className="dashboard__budget-subtitle">/ ¥{budgetTotal.toLocaleString()} spent</span>
+            <div className="dashboard__budget-metrics">
+              <div>
+                <span>Target</span>
+                <strong>¥{budgetTotal.toLocaleString()}</strong>
+              </div>
+              <div>
+                <span>Planned</span>
+                <strong>¥{budgetPlanned.toLocaleString()}</strong>
+              </div>
+              <div>
+                <span>Actual</span>
+                <strong>¥{budgetSpent.toLocaleString()}</strong>
+              </div>
             </div>
 
             {/* Progress Bar */}
             <div className="dashboard__progress-track">
               <div
-                className="dashboard__progress-value"
+                className={`dashboard__progress-value dashboard__progress-value--${spendStatus}`}
                 style={{ width: `${budgetPercent}%` }}
               ></div>
             </div>
@@ -311,6 +329,11 @@ export default function Dashboard({
                 : `¥${budgetRemaining.toLocaleString()} remaining`}</span>
               <span>{budgetPercent}% used</span>
             </div>
+            <p className="dashboard__budget-plan-note">
+              Planned: {plannedRemaining < 0
+                ? `over budget by ¥${Math.abs(plannedRemaining).toLocaleString()}`
+                : `¥${plannedRemaining.toLocaleString()} below target`}
+            </p>
           </div>
         </article>
       </section>

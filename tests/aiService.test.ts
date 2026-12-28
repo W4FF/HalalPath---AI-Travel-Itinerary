@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { requestAiSuggestions, requestPlacePriceEstimate } from '../src/utils/aiService';
+import { requestAiSuggestions, requestIngredientReview, requestPlacePriceEstimate } from '../src/utils/aiService';
 import { api } from '../src/utils/apiService';
 
 const request = {

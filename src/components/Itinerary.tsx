@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './Itinerary.css';
 import { ArrowRight, Calendar, Clock, MapPin, Navigation, Plus, Save, Sparkles, Trash2, X } from 'lucide-react';
-import { Activity, Place, TransitOrigin } from '../types';
+import { Activity, Expense, Place, TransitOrigin, BudgetCategory } from '../types';
 import { api, GooglePlace } from '../utils/apiService';
 import { requestPlacePriceEstimate, PlacePriceEstimate } from '../utils/aiService';
 import { getTransitDirectionsUrl } from '../utils/googleMapsDirections';
@@ -25,6 +25,7 @@ import {
   optimizeDayForWalking,
   WalkingOptimizationResult,
 } from '../utils/walkingItineraryOptimizer';
+import { getPlanStatus, getSpendStatus } from '../utils/budgetPlanning';
 import ItineraryImport from './ItineraryImport';
 
 interface ItineraryProps {
@@ -41,7 +42,9 @@ interface ItineraryProps {
   tripStartDate: string;
   onTripStartDateChange: (date: string) => void;
   budgetTotal: number;
+  budgetPlanned: number;
   budgetSpent: number;
+  onAddExpense: (expense: Expense) => void;
   dayCount: number;
   selectedDay: number;
   onSelectDay: (day: number) => void;
@@ -114,7 +117,9 @@ export default function Itinerary({
   tripStartDate,
   onTripStartDateChange,
   budgetTotal,
+  budgetPlanned,
   budgetSpent,
+  onAddExpense,
   dayCount,
   selectedDay,
   onSelectDay,
@@ -163,6 +168,9 @@ export default function Itinerary({
   };
   const budgetPercent = budgetTotal > 0 ? Math.min(100, Math.round((budgetSpent / budgetTotal) * 100)) : 0;
   const budgetRemaining = budgetTotal - budgetSpent;
+  const plannedRemaining = budgetTotal - budgetPlanned;
+  const plannedStatus = getPlanStatus(budgetTotal, budgetPlanned);
+  const spendStatus = getSpendStatus(budgetTotal, budgetSpent);
   const [showAddOptions, setShowAddOptions] = useState(false);
   const [isMapExpanded, setIsMapExpanded] = useState(false);
   const [walkingPlan, setWalkingPlan] = useState<WalkingOptimizationResult | null>(null);
@@ -192,6 +200,12 @@ export default function Itinerary({
   const [activityEndTime, setActivityEndTime] = useState('');
   const [activityCost, setActivityCost] = useState('');
   const [activityEditError, setActivityEditError] = useState('');
+  const [showLogSpent, setShowLogSpent] = useState(false);
+  const [logSpentTitle, setLogSpentTitle] = useState('');
+  const [logSpentAmount, setLogSpentAmount] = useState('');
+  const [logSpentCategory, setLogSpentCategory] = useState<BudgetCategory>('Food');
+  const [logSpentDate, setLogSpentDate] = useState(selectedDate);
+  const [logSpentError, setLogSpentError] = useState('');
   const [placeSearch, setPlaceSearch] = useState('');
   const [placeSearchLocation, setPlaceSearchLocation] = useState(tripLocations[0] || 'Japan');
   const [isPlaceSearchFocused, setIsPlaceSearchFocused] = useState(false);
@@ -923,7 +937,7 @@ export default function Itinerary({
     setManualTransportFareError('');
   };
 
-  const openActivityDetails = (activity: Activity) => {
+  const openActivityDetails = (activity: Activity, openLogSpent = false) => {
     setSelectedActivity(activity);
     const range = parseActivityTimeRange(activity.timeRange);
     setActivityStartTime(range ? formatMinutes(range.start) : '');
@@ -938,6 +952,48 @@ export default function Itinerary({
     setPriceEstimateUnavailable(false);
     setPriceEstimateError('');
     setManualPlaceCostError('');
+    const category: BudgetCategory =
+      activity.category === 'Dining' || activity.category === 'Halal Food'
+        ? 'Food'
+        : activity.category === 'Shopping'
+          ? 'Shopping'
+          : activity.category === 'Transit'
+            ? 'Public transport'
+            : 'Entry ticket';
+    const amount = activity.category === 'Transit'
+      ? activity.transportFare ?? activity.costAmount
+      : activity.costAmount;
+    setLogSpentTitle(activity.title);
+    setLogSpentAmount(String(amount));
+    setLogSpentCategory(category);
+    setLogSpentDate(addDaysToDate(tripStartDate, (activity.dayNumber ?? 1) - 1));
+    setLogSpentError('');
+    setShowLogSpent(openLogSpent && amount > 0);
+  };
+
+  const saveActivityAsSpent = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!activeActivity) return;
+    const amount = Number(logSpentAmount);
+    if (!logSpentTitle.trim() || !Number.isFinite(amount) || amount < 0) {
+      setLogSpentError('Enter a description and a valid amount of ¥0 or more.');
+      return;
+    }
+    if (!isDateString(logSpentDate) || logSpentDate < tripStartDate) {
+      setLogSpentError('Choose a valid expense date on or after the trip start date.');
+      return;
+    }
+    onAddExpense({
+      id: `expense-activity-${activeActivity.id}-${Date.now()}`,
+      title: logSpentTitle.trim(),
+      category: logSpentCategory,
+      amount,
+      time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+      date: logSpentDate,
+      activityId: activeActivity.id,
+    });
+    setShowLogSpent(false);
+    setLogSpentError('');
   };
 
   const createWalkingPlanPreview = () => {
@@ -1077,6 +1133,71 @@ export default function Itinerary({
                 <button type="submit" className="itinerary__save-button">Save time and cost</button>
               </div>
             </form>
+            {((activeActivity.category === 'Transit'
+              ? activeActivity.transportFare ?? activeActivity.costAmount
+              : activeActivity.costAmount) > 0) && (
+              <button
+                type="button"
+                className="itinerary__log-spent-button"
+                onClick={() => {
+                  setShowLogSpent((visible) => !visible);
+                  setLogSpentError('');
+                }}
+              >
+                Log as Spent
+              </button>
+            )}
+            {showLogSpent && (
+              <form className="itinerary__log-spent-form" onSubmit={saveActivityAsSpent}>
+                <h3>Log actual spending</h3>
+                <label className="itinerary__field">
+                  Description
+                  <input
+                    type="text"
+                    value={logSpentTitle}
+                    onChange={(event) => setLogSpentTitle(event.target.value)}
+                  />
+                </label>
+                <div className="itinerary__field-row">
+                  <label className="itinerary__field">
+                    Amount (JPY)
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={logSpentAmount}
+                      onChange={(event) => setLogSpentAmount(event.target.value)}
+                    />
+                  </label>
+                  <label className="itinerary__field">
+                    Category
+                    <select
+                      value={logSpentCategory}
+                      onChange={(event) => setLogSpentCategory(event.target.value as BudgetCategory)}
+                    >
+                      <option value="Food">Food</option>
+                      <option value="Public transport">Public transport</option>
+                      <option value="Shopping">Shopping</option>
+                      <option value="Entry ticket">Entry ticket</option>
+                    </select>
+                  </label>
+                </div>
+                <label className="itinerary__field">
+                  Expense date
+                  <input
+                    type="date"
+                    min={tripStartDate}
+                    value={logSpentDate}
+                    onChange={(event) => setLogSpentDate(event.target.value)}
+                  />
+                </label>
+                {logSpentError && <p className="itinerary__form-error" role="alert">{logSpentError}</p>}
+                <div className="itinerary__form-actions">
+                  <button type="button" className="itinerary__cancel-button" onClick={() => setShowLogSpent(false)}>Cancel</button>
+                  <button type="submit" className="itinerary__save-button">Save actual expense</button>
+                </div>
+              </form>
+            )}
             <label className="itinerary__field">
               Visit date
               <input
@@ -1295,28 +1416,20 @@ export default function Itinerary({
           >
             <div className="itinerary__card-heading">
               <h2 className="itinerary__eyebrow">Trip Budget</h2>
-              <span className="itinerary__city-badge">
-                Japan
+              <span className={`itinerary__city-badge itinerary__city-badge--${plannedStatus}`}>
+                {plannedStatus === 'over' ? 'Over Budget' : 'Below Budget'}
               </span>
             </div>
             <div>
-              <div className="itinerary__budget-details">
-                <div className="itinerary__amount-group">
-                  <span className="itinerary__amount">
-                    ¥{budgetSpent.toLocaleString()}
-                  </span>
-                  <span className="itinerary__budget-limit">
-                    / ¥{budgetTotal.toLocaleString()}
-                  </span>
-                </div>
-                <span className="itinerary__budget-percent">
-                  {budgetPercent}%
-                </span>
+              <div className="itinerary__budget-metrics">
+                <div><span>Target</span><strong>¥{budgetTotal.toLocaleString()}</strong></div>
+                <div><span>Planned</span><strong>¥{budgetPlanned.toLocaleString()}</strong></div>
+                <div><span>Actual</span><strong>¥{budgetSpent.toLocaleString()}</strong></div>
               </div>
               {/* Progress Bar */}
               <div className="itinerary__progress-track">
                 <div
-                  className="itinerary__progress-value"
+                  className={`itinerary__progress-value itinerary__progress-value--${spendStatus}`}
                   style={{ width: `${budgetPercent}%` }}
                 ></div>
               </div>
@@ -1325,8 +1438,13 @@ export default function Itinerary({
                 role={budgetRemaining < 0 ? 'alert' : undefined}
               >
                 {budgetRemaining < 0
-                  ? `Over budget by ¥${Math.abs(budgetRemaining).toLocaleString()}`
-                  : `¥${budgetRemaining.toLocaleString()} remaining for the trip`}
+                  ? `Actual: over by ¥${Math.abs(budgetRemaining).toLocaleString()}`
+                  : `Actual: ¥${budgetRemaining.toLocaleString()} remaining`}
+              </p>
+              <p className={`itinerary__planned-remaining ${plannedStatus === 'over' ? 'itinerary__planned-remaining--over' : ''}`}>
+                {plannedStatus === 'over'
+                  ? `Planned: over by ¥${Math.abs(plannedRemaining).toLocaleString()}`
+                  : `Planned: ¥${plannedRemaining.toLocaleString()} below target`}
               </p>
             </div>
           </div>
@@ -1549,7 +1667,7 @@ export default function Itinerary({
                       className={`itinerary__activity-node ${
                         activity.category === 'Sightseeing'
                           ? 'itinerary__activity-node--sightseeing'
-                          : activity.category === 'Halal Food' || activity.category === 'Dining'
+                          : activity.category === 'Halal Food' || activity.category === 'Dining' || activity.category === 'Shopping'
                           ? 'itinerary__activity-node--food'
                           : 'itinerary__activity-node--prayer'
                       }`}
@@ -1560,7 +1678,9 @@ export default function Itinerary({
                           ? '🍜'
                           : activity.category === 'Dining'
                             ? '🍽️'
-                            : '🕌'}
+                            : activity.category === 'Shopping'
+                              ? '🛍️'
+                              : '🕌'}
                     </div>
                   </div>
 
@@ -1598,6 +1718,20 @@ export default function Itinerary({
                         <span>💰</span>
                         {activity.costLabel}
                       </div>
+                        {(activity.category === 'Transit'
+                          ? activity.transportFare ?? activity.costAmount
+                          : activity.costAmount) > 0 && (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openActivityDetails(activity, true);
+                            }}
+                            className="itinerary__log-spent-button itinerary__log-spent-button--card"
+                          >
+                            Log as Spent
+                          </button>
+                        )}
                       <button
                         type="button"
                         onClick={(event) => {
@@ -1768,6 +1902,7 @@ export default function Itinerary({
                     <option value="Sightseeing">Sightseeing</option>
                     <option value="Halal Food">Halal Food</option>
                     <option value="Dining">Dining</option>
+                    <option value="Shopping">Shopping</option>
                     <option value="Prayer">Prayer</option>
                     <option value="Transit">Transit</option>
                   </select>

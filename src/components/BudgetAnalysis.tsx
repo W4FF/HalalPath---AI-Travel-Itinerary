@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { Activity, BudgetCategory, BudgetPlan, Expense } from '../types';
 import { logError } from '../utils/errorHandler';
-import { deriveItineraryBudget } from '../utils/budgetPlanning';
+import { deriveBudgetSummary } from '../utils/budgetPlanning';
 import { optimizeItineraryRoutes, OptimizedRoutePlan } from '../utils/routeOptimizer';
 
 interface BudgetAnalysisProps {
@@ -95,20 +95,19 @@ export default function BudgetAnalysis({
   const [receiptError, setReceiptError] = useState('');
   const [expenseError, setExpenseError] = useState('');
 
-  const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
-
-  const categoryBudgets = useMemo(
-    () => deriveItineraryBudget(itinerary, budgetPlan.Shopping, budgetPlan['Public transport']),
-    [itinerary, budgetPlan.Shopping, budgetPlan['Public transport']],
+  const budgetSummary = useMemo(
+    () => deriveBudgetSummary(itinerary, budgetPlan, expenses),
+    [itinerary, budgetPlan, expenses],
   );
-  const totalBudget = CATEGORIES.reduce((sum, category) => sum + categoryBudgets[category], 0);
-  const remaining = totalBudget - totalSpent;
+  const totalSpent = budgetSummary.actualTotal;
+  const categoryBudgets = budgetSummary.targetCap;
+  const categoryPlanned = budgetSummary.planned;
+  const totalBudget = budgetSummary.targetTotal;
+  const remaining = budgetSummary.spendVariance;
   const spentPercent = totalBudget > 0
     ? Math.min(100, Math.round((totalSpent / totalBudget) * 100))
     : totalSpent > 0 ? 100 : 0;
-  const itineraryEstimateTotal = categoryBudgets.Food
-    + categoryBudgets['Public transport']
-    + categoryBudgets['Entry ticket'];
+  const itineraryEstimateTotal = budgetSummary.plannedTotal;
 
   const categorySpending = useMemo(() => {
     const totals: Record<BudgetCategory, number> = {
@@ -159,6 +158,8 @@ export default function BudgetAnalysis({
         ? 'Food'
         : activity.category === 'Sightseeing' || activity.category === 'Prayer'
           ? 'Entry ticket'
+          : activity.category === 'Shopping'
+            ? 'Shopping'
           : activity.category === 'Transit'
             ? 'Public transport'
             : null;
@@ -254,15 +255,28 @@ export default function BudgetAnalysis({
           <div className="budget-analysis__flourish"></div>
           <div className="budget-analysis__total-heading">
             <div>
-              <p className="budget-analysis__total-label">Ground spending budget</p>
-              <h2 className="budget-analysis__total-amount">¥{totalBudget.toLocaleString()}</h2>
-              <p className="budget-analysis__scope-note">Food, public transport, shopping & entry tickets. Flights and hotels excluded.</p>
+              <p className="budget-analysis__total-label">Trip budget overview</p>
+              <div className="budget-analysis__three-metrics">
+                <div>
+                  <span>Target Budget</span>
+                  <strong>¥{totalBudget.toLocaleString()}</strong>
+                </div>
+                <div>
+                  <span>Planned (Itinerary)</span>
+                  <strong>¥{budgetSummary.plannedTotal.toLocaleString()}</strong>
+                </div>
+                <div>
+                  <span>Actual Spent</span>
+                  <strong>¥{totalSpent.toLocaleString()}</strong>
+                </div>
+              </div>
+              <p className="budget-analysis__scope-note">Food, public transport, shopping & entry tickets. Target limits are not changed automatically when itinerary items change.</p>
             </div>
             <div className="budget-analysis__wallet-badge"><Wallet className="budget-analysis__wallet-icon" /></div>
           </div>
           <div className="budget-analysis__spent">
             <div className="budget-analysis__spent-summary">
-              <span className="budget-analysis__spent-label">¥{totalSpent.toLocaleString()} logged</span>
+              <span className="budget-analysis__spent-label">Actual spent: ¥{totalSpent.toLocaleString()}</span>
               <span className="budget-analysis__spent-percent">{spentPercent}%</span>
             </div>
             <div className="budget-analysis__progress-track">
@@ -277,6 +291,9 @@ export default function BudgetAnalysis({
                 : `Remaining: ¥${remaining.toLocaleString()}`}
             </div>
             <div className="budget-analysis__average-item"><span className="budget-analysis__remaining-dot" />{expenses.length} expense{expenses.length === 1 ? '' : 's'}</div>
+            <span className={`budget-analysis__status-badge budget-analysis__status-badge--${budgetSummary.planStatus}`}>
+              {budgetSummary.planStatus === 'over' ? 'Over Budget' : 'Below Budget'}
+            </span>
           </div>
           <p className="budget-analysis__itinerary-total">
             Itinerary-linked plan: ¥{itineraryEstimateTotal.toLocaleString()}
@@ -291,10 +308,12 @@ export default function BudgetAnalysis({
           </div>
           <div className="budget-analysis__category-list">
             {CATEGORIES.map((category) => {
-              const categoryBudget = categoryBudgets[category];
-              const categoryRemaining = categoryBudget - categorySpending[category];
+              const categoryMetric = budgetSummary.categories[category];
+              const categoryBudget = categoryMetric.targetCap;
+              const categoryPlanned = categoryMetric.plannedTotal;
+              const categoryRemaining = categoryMetric.spendVariance;
               const progress = categoryBudget > 0
-                ? Math.min(100, Math.round(categorySpending[category] / categoryBudget * 100))
+                ? Math.min(100, categoryMetric.spendPercent)
                 : 0;
               return (
                 <article className="budget-analysis__category-card" key={category}>
@@ -319,21 +338,34 @@ export default function BudgetAnalysis({
                       </label>
                     ) : (
                       <span className="budget-analysis__linked-budget">
-                        ¥{categoryBudget.toLocaleString()} · itinerary
+                        ¥{categoryBudget.toLocaleString()} target
                       </span>
                     )}
                   </div>
                   <div className="budget-analysis__category-summary">
-                    <span>Spent ¥{categorySpending[category].toLocaleString()}</span>
+                    <span>Planned ¥{categoryPlanned.toLocaleString()}</span>
+                    <span>Actual ¥{categoryMetric.actualTotal.toLocaleString()}</span>
                     <span className={categoryRemaining < 0 ? 'budget-analysis__category-remaining--over' : ''}>
                       {categoryRemaining < 0
                       ? `¥${Math.abs(categoryRemaining).toLocaleString()} over`
                       : `¥${categoryRemaining.toLocaleString()} left`}
                     </span>
                   </div>
+                  <div className="budget-analysis__category-badges">
+                    <span className={`budget-analysis__status-badge budget-analysis__status-badge--${categoryMetric.planStatus}`}>
+                      Plan: {categoryMetric.planStatus === 'over' ? 'Over Budget' : 'Below Budget'}
+                    </span>
+                    <span className={`budget-analysis__status-badge budget-analysis__status-badge--${categoryMetric.spendStatus}`}>
+                      {categoryMetric.spendStatus === 'safe'
+                        ? 'Safe'
+                        : categoryMetric.spendStatus === 'near-limit'
+                          ? 'Near Limit'
+                          : 'Over Budget'}
+                    </span>
+                  </div>
                   <div className="budget-analysis__category-track">
                     <div
-                      className={`budget-analysis__category-progress ${categoryRemaining < 0 ? 'budget-analysis__category-progress--over' : ''}`}
+                      className={`budget-analysis__category-progress budget-analysis__category-progress--${categoryMetric.spendStatus}`}
                       style={{ width: `${progress}%` }}
                     />
                   </div>

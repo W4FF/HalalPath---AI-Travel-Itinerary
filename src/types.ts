@@ -44,7 +44,7 @@ export interface Activity {
   timeRange: string;
   title: string;
   description: string;
-  category: 'Sightseeing' | 'Halal Food' | 'Dining' | 'Prayer' | 'Transit';
+  category: 'Sightseeing' | 'Halal Food' | 'Dining' | 'Shopping' | 'Prayer' | 'Transit';
   fixedTime?: boolean;
   costLabel: string;
   costAmount: number;
@@ -117,6 +117,35 @@ export interface Expense {
 export type BudgetCategory = 'Food' | 'Public transport' | 'Shopping' | 'Entry ticket';
 
 export type BudgetPlan = Record<BudgetCategory, number>;
+
+export type BudgetStatus = 'under' | 'over';
+
+export type SpendStatus = 'safe' | 'near-limit' | 'over';
+
+export interface BudgetMetric {
+  targetCap: number;
+  plannedTotal: number;
+  actualTotal: number;
+  planVariance: number;
+  spendVariance: number;
+  planStatus: BudgetStatus;
+  spendStatus: SpendStatus;
+  spendPercent: number;
+}
+
+export interface BudgetSummary {
+  targetCap: BudgetPlan;
+  targetTotal: number;
+  planned: BudgetPlan;
+  plannedTotal: number;
+  actual: BudgetPlan;
+  actualTotal: number;
+  planVariance: number;
+  spendVariance: number;
+  planStatus: BudgetStatus;
+  spendStatus: SpendStatus;
+  categories: Record<BudgetCategory, BudgetMetric>;
+}
 
 export interface TransitOrigin {
   name: string;

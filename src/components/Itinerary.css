@@ -7,6 +7,12 @@
 .itinerary__card-heading { @apply flex justify-between items-center; }
 .itinerary__eyebrow { @apply text-[11px] font-black text-zinc-400 uppercase tracking-widest; }
 .itinerary__city-badge { @apply bg-zinc-50 border border-zinc-200 px-3 py-1 rounded-full text-[10px] font-bold text-zinc-600 uppercase tracking-wider; }
+.itinerary__city-badge--under { @apply border-emerald-200 bg-emerald-50 text-emerald-700; }
+.itinerary__city-badge--over { @apply border-rose-200 bg-rose-50 text-rose-700; }
+.itinerary__budget-metrics { @apply grid grid-cols-3 gap-2 mb-3; }
+.itinerary__budget-metrics div { @apply flex min-w-0 flex-col rounded-xl bg-zinc-50 p-2; }
+.itinerary__budget-metrics span { @apply text-[9px] font-bold uppercase tracking-wider text-zinc-400; }
+.itinerary__budget-metrics strong { @apply mt-1 truncate text-xs font-black text-zinc-800; }
 .itinerary__budget-details { @apply flex justify-between items-end mb-2; }
 .itinerary__amount-group { @apply flex items-baseline gap-1; }
 .itinerary__amount { @apply text-2xl font-black text-emerald-700; }
@@ -14,8 +20,12 @@
 .itinerary__budget-percent { @apply text-xs font-bold text-amber-700; }
 .itinerary__progress-track { @apply w-full bg-zinc-100 rounded-full h-2 overflow-hidden shadow-inner; }
 .itinerary__progress-value { @apply bg-emerald-600 h-full rounded-full transition-all duration-500; }
+.itinerary__progress-value--near-limit { @apply bg-amber-500; }
+.itinerary__progress-value--over { @apply bg-rose-600; }
 .itinerary__remaining { @apply text-[10px] text-zinc-400 font-bold mt-2 text-right uppercase tracking-wider; }
 .itinerary__remaining--over { @apply text-rose-700 font-black; }
+.itinerary__planned-remaining { @apply mt-1 text-[10px] text-emerald-700 font-bold text-right; }
+.itinerary__planned-remaining--over { @apply text-rose-700; }
 .itinerary__assistant-card { @apply cursor-pointer bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-xs flex flex-col justify-between text-white relative overflow-hidden transition-all duration-300 hover:shadow-md; }
 .itinerary__assistant-decoration { @apply absolute -right-6 -top-6 w-24 h-24 bg-emerald-500/20 rounded-full blur-xl transition-transform duration-500; }
 .itinerary__assistant-card:hover .itinerary__assistant-decoration { @apply scale-125; }
@@ -163,6 +173,10 @@
 .itinerary__activity-edit-form { @apply rounded-2xl border border-zinc-200 bg-white p-4 flex flex-col gap-3; }
 .itinerary__activity-edit-title { @apply text-xs font-bold text-zinc-800; }
 .itinerary__activity-edit-note { @apply text-[10px] leading-relaxed text-zinc-500; }
+.itinerary__log-spent-button { @apply self-start rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-[10px] font-black text-emerald-800 transition hover:bg-emerald-100; }
+.itinerary__log-spent-button--card { @apply ml-auto; }
+.itinerary__log-spent-form { @apply flex flex-col gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/40 p-4; }
+.itinerary__log-spent-form h3 { @apply text-xs font-black text-zinc-900; }
 .itinerary__fixed-time-control { @apply flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-[10px] font-semibold text-zinc-700; }
 .itinerary__fixed-time-control input { @apply h-4 w-4 accent-emerald-700; }
 .itinerary__detail-price-estimate { @apply rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4 flex flex-col gap-3; }

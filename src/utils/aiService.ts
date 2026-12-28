@@ -43,6 +43,19 @@ export interface AiIngredientResult {
   explanation: string;
 }
 
+export interface VisionIngredientItem {
+  jp: string;
+  en: string;
+  status: 'halal' | 'shubhah' | 'haram';
+  reason: string;
+}
+
+export interface VisionIngredientReview {
+  rawText: string;
+  overallStatus: 'halal' | 'shubhah' | 'haram';
+  items: VisionIngredientItem[];
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -51,6 +64,7 @@ function isActivityCategory(value: unknown): value is Activity['category'] {
   return value === 'Sightseeing'
     || value === 'Halal Food'
     || value === 'Dining'
+    || value === 'Shopping'
     || value === 'Prayer'
     || value === 'Transit';
 }
@@ -164,18 +178,26 @@ export async function requestPlacePriceEstimate(request: {
   return null;
 }
 
-export async function requestIngredientReview(contents: string): Promise<AiIngredientResult[]> {
+export async function requestIngredientReview(
+  imageBase64: string,
+  mimeType: string,
+): Promise<VisionIngredientReview> {
   const response = await fetch(getApiUrl('/api/ai/ingredient-review'), {
     method: 'POST',
     headers: {
-      'Content-Type': 'text/plain',
+      'Content-Type': 'application/json',
       Accept: 'application/json',
     },
-    body: contents,
+    body: JSON.stringify({ imageBase64, mimeType }),
     signal: AbortSignal.timeout(100_000),
   });
 
-  const result: unknown = await response.json();
+  let result: unknown;
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error('The AI ingredient service returned an invalid response.');
+  }
   if (!response.ok) {
     const errorMessage = isRecord(result) && typeof result.error === 'string'
       ? result.error
@@ -183,27 +205,38 @@ export async function requestIngredientReview(contents: string): Promise<AiIngre
     throw new Error(errorMessage);
   }
 
-  if (!isRecord(result) || !Array.isArray(result.ingredients)) {
+  if (
+    !isRecord(result)
+    || typeof result.rawText !== 'string'
+    || !['halal', 'shubhah', 'haram'].includes(String(result.overallStatus))
+    || !Array.isArray(result.items)
+  ) {
     throw new Error('The AI returned an invalid ingredient review.');
   }
 
-  return result.ingredients.map((item, index) => {
+  const items = result.items.map((item, index) => {
     if (
       !isRecord(item)
-      || typeof item.name !== 'string'
-      || typeof item.translation !== 'string'
+      || typeof item.jp !== 'string'
+      || typeof item.en !== 'string'
       || !['halal', 'shubhah', 'haram'].includes(String(item.status))
-      || typeof item.explanation !== 'string'
+      || typeof item.reason !== 'string'
     ) {
       throw new Error(`The AI returned an invalid ingredient result at row ${index + 1}.`);
     }
     return {
-      name: item.name,
-      translation: item.translation,
+      jp: item.jp.trim().slice(0, 160),
+      en: item.en.trim().slice(0, 160),
       status: item.status as AiIngredientResult['status'],
-      explanation: item.explanation,
+      reason: item.reason.trim().slice(0, 500),
     };
-  });
+  }).filter((item) => item.jp && item.en);
+
+  return {
+    rawText: result.rawText.trim().slice(0, 12_000),
+    overallStatus: result.overallStatus as VisionIngredientReview['overallStatus'],
+    items,
+  };
 }
 
 export async function requestAiItineraryImport(contents: string): Promise<AiItineraryImport> {
