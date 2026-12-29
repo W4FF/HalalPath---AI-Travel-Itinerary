@@ -2,10 +2,16 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock3, MapPin, Plus, Sparkles, Wallet, X } from 'lucide-react';
 import { Activity } from '../types';
 import { requestAiSuggestions } from '../utils/aiService';
-import { addDaysToDate, formatTripDate, getTodayDateString } from '../utils/itineraryDate';
+import {
+  addDaysToDate,
+  formatTripDate,
+  getTodayDateString,
+  isJapanTimeWindowExpired,
+} from '../utils/itineraryDate';
 import { logError } from '../utils/errorHandler';
 import { JAPAN_DESTINATIONS, splitTripDestinations } from '../utils/tripDestinations';
-import { api } from '../utils/apiService';
+import { generateFallbackPlan, requestWithLocalFallback } from '../utils/fallbackPlanner';
+import { resolveActivityLocations } from '../utils/itineraryLocations';
 import './TripSetup.css';
 
 interface TripSetupProps {
@@ -64,6 +70,8 @@ export default function TripSetup({
   const [pendingActivities, setPendingActivities] = useState<Activity[]>([]);
   const [showReplaceConfirmation, setShowReplaceConfirmation] = useState(false);
   const [error, setError] = useState('');
+  const [fallbackExplanation, setFallbackExplanation] = useState('');
+  const [isSamplePlan, setIsSamplePlan] = useState(false);
   const [canRetryPlan, setCanRetryPlan] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -173,9 +181,28 @@ export default function TripSetup({
     if (isGenerating) return;
     const startMinutes = Number(availableFrom.slice(0, 2)) * 60 + Number(availableFrom.slice(3));
     const endMinutes = Number(availableUntil.slice(0, 2)) * 60 + Number(availableUntil.slice(3));
+    const budget = Number(dailyBudget);
+    if (selectedDestinations.length === 0) {
+      setCanRetryPlan(false);
+      setError('Pick at least one place in Japan first.');
+      return;
+    }
     if (endMinutes <= startMinutes) {
       setCanRetryPlan(false);
       setError('Your end time needs to be later than your start time.');
+      return;
+    }
+    if (!Number.isFinite(budget) || budget < 0 || budget > 1_000_000_000) {
+      setCanRetryPlan(false);
+      setError('Enter a daily budget between ¥0 and ¥1,000,000,000.');
+      return;
+    }
+    if (tripDayCount === 1 && isJapanTimeWindowExpired(startDate, availableUntil)) {
+      setCanRetryPlan(false);
+      setSuggestions([]);
+      setIsSamplePlan(false);
+      setFallbackExplanation('');
+      setError('There is no time left in your selected window for today in Japan. Choose a later date or extend your end time.');
       return;
     }
 
@@ -186,36 +213,80 @@ export default function TripSetup({
     const message = [
       `Make me a first-draft ${tripDayCount}-day itinerary for ${selectedDestinations.join(', ')}, Japan, from ${formatTripDate(startDate)} to ${formatTripDate(endDate)}.`,
       `My interests: ${focus}.`,
-      `Keep the total suggested activities within about ¥${Number(dailyBudget).toLocaleString()} per day, when possible.`,
-      'Give me 4 to 5 concrete suggestions for each trip day, with non-overlapping time slots within my available hours. Keep each day’s suggestions in one compact walkable area whenever possible. Include each selected destination when multiple cities are selected. Prioritize my chosen interests, suggest well-known places, and do not claim a restaurant is halal-certified.',
+      `Keep the total suggested activities within about ¥${budget.toLocaleString()} per day, when possible.`,
+      'Give me up to 4 concrete suggestions per day, with no repeated places across days and non-overlapping time slots within my available hours. Keep each day’s suggestions in one compact walkable area whenever possible. Include each selected destination when multiple cities are selected. Prioritize my chosen interests, suggest well-known places, and do not claim a restaurant is halal-certified.',
     ].join(' ');
 
     setError('');
+    setFallbackExplanation('');
+    setIsSamplePlan(false);
     setCanRetryPlan(false);
     setIsGenerating(true);
     setSuggestions([]);
     setLocationLookupStatus('');
 
     try {
-      const result = await requestAiSuggestions({
+      const request = {
         message,
         history: [],
         context: {
-          budget: Number(dailyBudget),
+          budget,
           availableFrom,
           availableUntil,
           destination: `${selectedDestinations.join(', ')}, Japan`,
-          planningMode: 'itinerary',
+          planningMode: 'itinerary' as const,
           tripDays: tripDayCount,
           interests,
         },
-      });
-
-      if (result.suggestions.length === 0) {
-        setError('The AI came back without any place ideas this time. Try again, or switch up your tags.');
+      };
+      const aiOutcome = await requestWithLocalFallback(
+        async () => {
+          const result = await requestAiSuggestions(request);
+          if (result.suggestions.length === 0) {
+            throw new Error('The AI server returned no itinerary suggestions.');
+          }
+          return result;
+        },
+        () => generateFallbackPlan({
+          regions: selectedDestinations,
+          keywords: interests.length > 0 ? interests : ['Sightseeing', 'Halal Food'],
+          budget,
+          availableFrom,
+          availableUntil,
+          days: tripDayCount,
+          startDate,
+          maxActivitiesPerDay: 4,
+        }),
+      );
+      if (aiOutcome.kind === 'fallback') {
+        logError('Failed to generate onboarding itinerary', new Error(aiOutcome.reason), 'TripSetup.generatePlan');
+        setLocationLookupStatus('Finding map locations for sample stops…');
+        const locatedActivities = await resolveActivityLocations(
+          aiOutcome.plan.activities,
+          (activity) => selectedDestinations[Math.min(
+            Math.floor(((activity.dayNumber ?? 1) - 1) * selectedDestinations.length / tripDayCount),
+            selectedDestinations.length - 1,
+          )],
+          (locationError, activity) => logError(
+            'Failed to find a map location for a sample itinerary suggestion',
+            locationError,
+            `TripSetup.locateSampleSuggestion.${activity.id}`,
+          ),
+        );
+        setSuggestions(locatedActivities);
+        const locatedCount = locatedActivities.filter((activity) =>
+          Number.isFinite(activity.latitude) && Number.isFinite(activity.longitude),
+        ).length;
+        setLocationLookupStatus(locatedCount === locatedActivities.length
+          ? 'Map locations found for every sample suggestion.'
+          : `${locatedCount} of ${locatedActivities.length} sample suggestions have map coordinates. Walking optimization needs at least two.`);
+        setFallbackExplanation(aiOutcome.plan.explanation);
+        setIsSamplePlan(true);
         setCanRetryPlan(true);
+        setError(aiOutcome.reason);
         return;
       }
+      const result = aiOutcome.result;
 
       const scheduledSuggestions = result.suggestions.map((activity, index) => ({
         ...activity,
@@ -225,50 +296,16 @@ export default function TripSetup({
         ),
       }));
       setLocationLookupStatus('Finding map locations for suggested stops…');
-      let nextSuggestionIndex = 0;
-      const locatedSuggestions = [...scheduledSuggestions];
-      const locateNextSuggestion = async () => {
-        while (nextSuggestionIndex < scheduledSuggestions.length) {
-          const suggestionIndex = nextSuggestionIndex;
-          nextSuggestionIndex += 1;
-          const activity = scheduledSuggestions[suggestionIndex];
-          const destination = selectedDestinations[Math.min(
-            Math.floor(((activity.dayNumber ?? 1) - 1) * selectedDestinations.length / tripDayCount),
-            selectedDestinations.length - 1,
-          )];
-          try {
-            const places = await api.fetchPlaces(
-              activity.title,
-              `${destination}, Japan`,
-              AbortSignal.timeout(17_000),
-            );
-            const place = places.find((candidate) =>
-              Number.isFinite(candidate.location?.latitude)
-              && Number.isFinite(candidate.location?.longitude),
-            );
-            if (place) {
-              locatedSuggestions[suggestionIndex] = {
-                ...activity,
-                locationName: [place.displayName?.text, place.formattedAddress]
-                  .filter(Boolean)
-                  .join(', ') || `${destination}, Japan`,
-                latitude: place.location?.latitude,
-                longitude: place.location?.longitude,
-              };
-            }
-          } catch (lookupError) {
-            logError(
-              'Failed to find a map location for an itinerary suggestion',
-              lookupError,
-              `TripSetup.locateSuggestion.${suggestionIndex}`,
-            );
-          }
-        }
-      };
-      await Promise.all(
-        Array.from(
-          { length: Math.min(4, scheduledSuggestions.length) },
-          () => locateNextSuggestion(),
+      const locatedSuggestions = await resolveActivityLocations(
+        scheduledSuggestions,
+        (activity) => selectedDestinations[Math.min(
+          Math.floor(((activity.dayNumber ?? 1) - 1) * selectedDestinations.length / tripDayCount),
+          selectedDestinations.length - 1,
+        )],
+        (lookupError, activity) => logError(
+          'Failed to find a map location for an itinerary suggestion',
+          lookupError,
+          `TripSetup.locateSuggestion.${activity.id}`,
         ),
       );
       setSuggestions(locatedSuggestions);
@@ -601,7 +638,7 @@ export default function TripSetup({
                   disabled={isGenerating || isSaving}
                   onClick={() => { void generatePlan(); }}
                 >
-                  Retry
+                  {isSamplePlan ? 'Retry with AI' : 'Retry'}
                 </button>
               )}
               <p className="trip-setup__generating-note">
@@ -614,17 +651,24 @@ export default function TripSetup({
               </button>
             </form>
 
-            {suggestions.length > 0 && (
-              <section className="trip-setup__suggestions" aria-label="AI itinerary preview">
+            {(suggestions.length > 0 || isSamplePlan) && (
+              <section className="trip-setup__suggestions" aria-label={isSamplePlan ? 'Sample itinerary preview' : 'AI itinerary preview'}>
                 <div className="trip-setup__suggestions-heading">
                   <div>
                     <p className="trip-setup__eyebrow">
-                      Your first draft
+                      {isSamplePlan ? 'Sample plan (AI unavailable)' : 'Your first draft'}
                     </p>
-                    <h2>Here’s a little trip inspo</h2>
+                    <h2>{suggestions.length > 0 ? 'Here’s a little trip inspo' : 'No activities fit this setup'}</h2>
                   </div>
-                  <span>{suggestions.length} ideas · 4–5 per day</span>
+                  {suggestions.length > 0 && (
+                    <span>{suggestions.length} ideas · up to 4 per day</span>
+                  )}
                 </div>
+                {isSamplePlan && (
+                  <p className="trip-setup__generating-note" role="status">
+                    {fallbackExplanation} Prices, hours, and halal status are estimates to confirm with the venue. Halal certification is not asserted.
+                  </p>
+                )}
                 <div className="trip-setup__suggestion-list">
                   {suggestions.map((activity) => (
                     <article className="trip-setup__suggestion" key={activity.id}>
@@ -635,6 +679,11 @@ export default function TripSetup({
                         <h3>{activity.title}</h3>
                         <p>{activity.description}</p>
                         <span className="trip-setup__suggestion-location">{activity.locationName}</span>
+                        {activity.sourceUrl && (
+                          <a href={activity.sourceUrl} target="_blank" rel="noreferrer">
+                            Place source
+                          </a>
+                        )}
                       </div>
                       {locationLookupStatus && (
                         <p className="trip-setup__generating-note" role="status">{locationLookupStatus}</p>
@@ -645,19 +694,21 @@ export default function TripSetup({
                     </article>
                   ))}
                 </div>
-                <button
-                  className="trip-setup__submit"
-                  type="button"
-                  disabled={isSaving || isGenerating}
-                  onClick={() => requestPlanFinish(suggestions)}
-                >
-                  {isSaving
-                    ? 'Saving your plan…'
-                    : isGenerating
-                      ? 'Finding places and map locations…'
-                      : 'Looks good, add it to my itinerary'}
-                  {!isSaving && <ArrowRight aria-hidden="true" />}
-                </button>
+                {suggestions.length > 0 && (
+                  <button
+                    className="trip-setup__submit"
+                    type="button"
+                    disabled={isSaving || isGenerating}
+                    onClick={() => requestPlanFinish(suggestions)}
+                  >
+                    {isSaving
+                      ? 'Saving your plan…'
+                      : isGenerating
+                        ? 'Finding places and map locations…'
+                        : 'Looks good, add it to my itinerary'}
+                    {!isSaving && <ArrowRight aria-hidden="true" />}
+                  </button>
+                )}
                 <p className="trip-setup__footnote">
                   Just a draft — you can edit places, times, and costs anytime.
                 </p>

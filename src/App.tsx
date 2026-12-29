@@ -1136,6 +1136,10 @@ export default function App() {
             onBack={() => setShowAiConsultant(false)}
             onAddGeneratedActivities={handleAddGeneratedActivities}
             tripDestination={tripDestination}
+            tripStartDate={tripStartDate}
+            selectedDay={selectedItineraryDay}
+            dayCount={itineraryDayCount}
+            onSelectDay={setSelectedItineraryDay}
           />
         </div>
       )}

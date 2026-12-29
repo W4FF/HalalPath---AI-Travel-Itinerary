@@ -119,6 +119,8 @@ app.post('/api/ai/chat', async (request, response) => {
     return;
   }
 
+  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const requestStartedAt = Date.now();
   const budget = Number(context.budget);
   const destination = typeof context.destination === 'string'
     ? context.destination
@@ -132,6 +134,13 @@ app.post('/api/ai/chat', async (request, response) => {
     tripDays: Number.isInteger(context.tripDays) && context.tripDays >= 1 && context.tripDays <= 30
       ? context.tripDays
       : 1,
+    selectedDay: Number.isInteger(context.selectedDay) && context.selectedDay >= 1 && context.selectedDay <= 365
+      ? context.selectedDay
+      : 1,
+    selectedDate: typeof context.selectedDate === 'string'
+      && /^\d{4}-\d{2}-\d{2}$/.test(context.selectedDate)
+      ? context.selectedDate
+      : undefined,
     interests: Array.isArray(context.interests)
       ? context.interests
         .filter((interest) => typeof interest === 'string')
@@ -149,12 +158,12 @@ app.post('/api/ai/chat', async (request, response) => {
   try {
     const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 60_000 } });
     const generationRequest = {
-      model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+      model,
       contents: [
         'You are HalalPath, a careful Muslim-friendly travel consultant. Answer the traveler naturally and helpfully.',
         plannerContext.planningMode === 'itinerary'
           ? `The traveler explicitly asked for an itinerary draft. Return 4 to 5 concrete activities for each of the ${plannerContext.tripDays} trip days, with non-overlapping time slots inside the available hours. Keep each day's suggestions in one compact walkable area whenever possible. Spread days across selected destinations for multi-city trips. Prioritize the traveler’s selected interests. Never return an empty suggestions list. If exact prices are uncertain, use costAmount 0 and costLabel "Check venue".`
-          : `This consultant plans one day at a time, separately from Trip Setup. Use only places in ${plannerContext.location || 'the selected Japan region'}; the current region overrides any different destination mentioned in conversation history. For keyword or itinerary requests, return no more than 3 activities total with non-overlapping times in the available hours and brief descriptions. Keep the reply to one short sentence. For informational questions, answer briefly and only include relevant activities.`,
+          : `This consultant plans one day at a time, separately from Trip Setup. Plan specifically for itinerary Day ${plannerContext.selectedDay}${plannerContext.selectedDate ? ` (${plannerContext.selectedDate})` : ''}; do not plan for a different day. Use only places in ${plannerContext.location || 'the selected Japan region'}; the current region overrides any different destination mentioned in conversation history. For keyword or itinerary requests, return no more than 3 activities total with non-overlapping times in the available hours and brief descriptions. Keep the reply to one short sentence. For informational questions, answer briefly and only include relevant activities.`,
         'Use only the requested categories; do not add sightseeing, food, or prayer stops unless relevant to the request.',
         'Do not claim a restaurant is halal-certified or a venue is open now unless the traveler supplied that fact. Clearly advise travelers to confirm halal status, prayer times, opening hours, travel time, and prices.',
         'Never invent precise prices. Use costAmount 0 and costLabel "Check venue" when a reliable estimate is unavailable.',
@@ -272,10 +281,21 @@ app.post('/api/ai/chat', async (request, response) => {
       };
     });
 
+    console.info('Gemini travel plan request completed:', {
+      model,
+      responseTimeMs: Date.now() - requestStartedAt,
+      status: 200,
+    });
     response.json({ reply: generated.reply.slice(0, 3000), suggestions });
   } catch (error) {
     const geminiError = describeGeminiError(error, apiKey);
-    console.error('Gemini travel consultant request failed:', geminiError);
+    console.error('Gemini travel plan request failed:', {
+      model,
+      responseTimeMs: Date.now() - requestStartedAt,
+      upstreamStatus: geminiError.status,
+      httpStatus: 502,
+      error: geminiError.message,
+    });
     const errorStatus = geminiError.status === 'unknown' ? '' : geminiError.status;
     const errorMessage = geminiError.message;
     const errorDetails = `${errorStatus} ${errorMessage}`.toLowerCase();

@@ -66,12 +66,18 @@ test('posts the selected region as the consultant request location', async () =>
     await requestAiSuggestions({
       message: 'Suggest three activities.',
       history: [],
-      context: { location: 'Tokyo, Japan' },
+      context: {
+        location: 'Tokyo, Japan',
+        selectedDay: 3,
+        selectedDate: '2026-12-31',
+      },
     });
     assert.equal(
       (requestBody?.context as Record<string, unknown>).location,
       'Tokyo, Japan',
     );
+    assert.equal((requestBody?.context as Record<string, unknown>).selectedDay, 3);
+    assert.equal((requestBody?.context as Record<string, unknown>).selectedDate, '2026-12-31');
   } finally {
     globalThis.fetch = originalFetch;
   }

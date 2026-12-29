@@ -73,3 +73,7 @@
 .ai-chat__planner-error { @apply text-xs font-semibold text-red-600; }
 .ai-chat__request-error { @apply self-start flex flex-col gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700; }
 .ai-chat__retry { @apply self-start rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:cursor-wait disabled:opacity-60; }
+.ai-chat__sample-notice { @apply self-start flex flex-col gap-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900; }
+.ai-chat__sample-notice strong { @apply font-extrabold; }
+.ai-chat__sample-notice p { @apply text-[10px] leading-relaxed; }
+.ai-chat__suggestion-details a { @apply w-fit text-[9px] font-bold text-emerald-700 underline underline-offset-2; }

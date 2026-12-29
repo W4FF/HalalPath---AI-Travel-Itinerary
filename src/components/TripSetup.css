@@ -339,6 +339,10 @@
   @apply mt-1 inline-block text-[9px] font-semibold text-slate-400;
 }
 
+.trip-setup__suggestion a {
+  @apply mt-1 block w-fit text-[9px] font-bold text-emerald-700 underline underline-offset-2;
+}
+
 .trip-setup__suggestion-cost {
   @apply shrink-0 text-[10px] font-extrabold text-slate-700;
 }

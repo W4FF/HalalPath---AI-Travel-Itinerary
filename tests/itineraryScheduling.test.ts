@@ -8,6 +8,7 @@ import {
   parseActivityTimeRange,
   splitActivityAroundInterruption,
 } from '../src/utils/itineraryScheduling';
+import { isJapanTimeWindowExpired } from '../src/utils/itineraryDate';
 import {
   countStopsSinceLastMeal,
   getPrayerNearNow,
@@ -26,6 +27,15 @@ function activity(overrides: Partial<Activity> & Pick<Activity, 'id' | 'title' |
     ...overrides,
   };
 }
+
+test('detects an elapsed time window using the Japan-local date and time', () => {
+  const justBeforeEnd = new Date('2026-12-30T17:59:00+09:00');
+  const atEnd = new Date('2026-12-30T18:00:00+09:00');
+
+  assert.equal(isJapanTimeWindowExpired('2026-12-30', '18:00', justBeforeEnd), false);
+  assert.equal(isJapanTimeWindowExpired('2026-12-30', '18:00', atEnd), true);
+  assert.equal(isJapanTimeWindowExpired('2026-12-31', '18:00', atEnd), false);
+});
 
 test('parses valid times and rejects malformed or overnight ranges', () => {
   assert.deepEqual(parseActivityTimeRange('15:00 - 19:50'), { start: 900, end: 1190 });
@@ -164,6 +174,14 @@ test('reorders coordinate-backed flexible stops while keeping fixed-time prayer 
       longitude: 139.02,
     }),
     activity({
+      id: 'shop-stop',
+      title: 'Shopping stop',
+      timeRange: '13:30 - 14:00',
+      category: 'Shopping',
+      latitude: 35,
+      longitude: 139.002,
+    }),
+    activity({
       id: 'afternoon-prayer',
       title: 'Afternoon prayer',
       timeRange: '16:00 - 16:20',
@@ -179,9 +197,10 @@ test('reorders coordinate-backed flexible stops while keeping fixed-time prayer 
   assert.ok(result.optimizedDistanceKm < result.originalDistanceKm);
   assert.equal(result.activities.find((item) => item.id === 'afternoon-prayer')?.timeRange, '16:00 - 16:20');
   assert.notDeepEqual(
-    result.activities.filter((item) => ['far-stop', 'near-stop', 'middle-stop'].includes(item.id)).map((item) => item.id),
-    ['far-stop', 'near-stop', 'middle-stop'],
+    result.activities.filter((item) => ['far-stop', 'near-stop', 'middle-stop', 'shop-stop'].includes(item.id)).map((item) => item.id),
+    ['far-stop', 'near-stop', 'middle-stop', 'shop-stop'],
   );
+  assert.equal(result.activities.find((item) => item.id === 'shop-stop')?.latitude, 35);
   assert.ok(result.optimizedWalkingMinutes >= Math.ceil(result.optimizedDistanceKm * 1.3 / 5 * 60));
 });
 

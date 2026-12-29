@@ -1004,7 +1004,7 @@ export default function Itinerary({
       setWalkingPlan(null);
       const blocker = getWalkingOptimizationBlocker(dayActivities);
       setWalkingPlanError(blocker === 'need-more-flexible-stops'
-        ? 'This day needs at least two flexible sightseeing or dining activities with valid start and end times. Prayer, transit, and activities marked fixed are not reordered.'
+        ? 'This day needs at least two flexible sightseeing, dining, or shopping activities with valid start and end times. Prayer, transit, and activities marked fixed are not reordered.'
         : blocker === 'need-coordinates'
           ? 'Fewer than two flexible stops have saved map coordinates. Older saved plans may not have coordinates; build a fresh Tokyo plan or add at least two stops with locations.'
           : blocker === 'stops-separated-by-anchors'

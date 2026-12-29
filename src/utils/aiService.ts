@@ -16,6 +16,8 @@ export interface AiChatContext {
   planningMode?: 'itinerary';
   tripDays?: number;
   interests?: string[];
+  selectedDay?: number;
+  selectedDate?: string;
 }
 
 export interface AiChatRequest {

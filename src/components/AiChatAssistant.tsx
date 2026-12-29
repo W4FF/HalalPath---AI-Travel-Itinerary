@@ -5,6 +5,13 @@ import { ChatMessage, Activity } from '../types';
 import { logError, safeSync } from '../utils/errorHandler';
 import { requestAiSuggestions } from '../utils/aiService';
 import { JAPAN_DESTINATIONS, splitTripDestinations } from '../utils/tripDestinations';
+import { generateFallbackPlan, requestWithLocalFallback } from '../utils/fallbackPlanner';
+import {
+  addDaysToDate,
+  formatTripDate,
+  isJapanTimeWindowExpired,
+} from '../utils/itineraryDate';
+import { resolveActivityLocations } from '../utils/itineraryLocations';
 
 function getTimeInputs(timeRange: string): [string, string] {
   const matches = [...timeRange.matchAll(/(\d{1,2}):(\d{2})\s*(AM|PM)?/gi)];
@@ -37,12 +44,19 @@ interface AiChatAssistantProps {
   onBack: () => void;
   onAddGeneratedActivities: (activities: Activity[]) => void;
   tripDestination: string;
+  tripStartDate: string;
+  selectedDay: number;
+  dayCount: number;
+  onSelectDay: (day: number) => void;
 }
 
 interface AiRequestContext {
   budget?: number;
   availableFrom?: string;
   availableUntil?: string;
+  interests?: string[];
+  selectedDay?: number;
+  selectedDate?: string;
   location: string;
 }
 
@@ -50,12 +64,17 @@ interface PendingAiRequest {
   message: string;
   history: Array<{ sender: 'user' | 'ai'; text: string }>;
   context: AiRequestContext;
+  isPlannerRequest: boolean;
 }
 
 export default function AiChatAssistant({
   onBack,
   onAddGeneratedActivities,
   tripDestination,
+  tripStartDate,
+  selectedDay,
+  dayCount,
+  onSelectDay,
 }: AiChatAssistantProps) {
   const [selectedRegion, setSelectedRegion] = useState(() => {
     const tripRegions = splitTripDestinations(tripDestination);
@@ -74,8 +93,12 @@ export default function AiChatAssistant({
   const [selectedSuggestionIds, setSelectedSuggestionIds] = useState<string[]>([]);
   const [suggestionsAdded, setSuggestionsAdded] = useState(false);
   const [draggedSuggestionId, setDraggedSuggestionId] = useState<string | null>(null);
+  const [isLocatingPlaces, setIsLocatingPlaces] = useState(false);
+  const [locationLookupStatus, setLocationLookupStatus] = useState('');
   const [plannerError, setPlannerError] = useState('');
   const [requestError, setRequestError] = useState('');
+  const [fallbackExplanation, setFallbackExplanation] = useState('');
+  const [isSamplePlan, setIsSamplePlan] = useState(false);
   const [failedRequest, setFailedRequest] = useState<PendingAiRequest | null>(null);
   const [isSending, setIsSending] = useState(false);
 
@@ -94,11 +117,53 @@ export default function AiChatAssistant({
     const request: PendingAiRequest = retryRequest ?? {
       message: trimmedPrompt,
       history: messages.slice(-4).map(({ sender, text }) => ({ sender, text })),
+      isPlannerRequest: context !== undefined,
       context: {
+        budget: Number(budget),
+        availableFrom,
+        availableUntil,
+        interests: interests.trim() ? [interests.trim()] : [trimmedPrompt],
+        selectedDay,
+        selectedDate: addDaysToDate(tripStartDate, selectedDay - 1),
         ...context,
         location: `${selectedRegion}, Japan`,
       },
     };
+    const requestBudget = request.context.budget;
+    const timeFormatIsValid = (value: string | undefined) => value !== undefined
+      && /^([01]\d|2[0-3]):([0-5]\d)$/.test(value);
+    const startMinutes = request.context.availableFrom
+      ? Number(request.context.availableFrom.slice(0, 2)) * 60 + Number(request.context.availableFrom.slice(3))
+      : Number.NaN;
+    const endMinutes = request.context.availableUntil
+      ? Number(request.context.availableUntil.slice(0, 2)) * 60 + Number(request.context.availableUntil.slice(3))
+      : Number.NaN;
+    if (
+      requestBudget === undefined
+      || !Number.isFinite(requestBudget)
+      || requestBudget < 0
+      || requestBudget > 1_000_000_000
+      || !timeFormatIsValid(request.context.availableFrom)
+      || !timeFormatIsValid(request.context.availableUntil)
+      || !Number.isFinite(startMinutes)
+      || !Number.isFinite(endMinutes)
+      || endMinutes <= startMinutes
+    ) {
+      setPlannerError('Enter a valid budget and an end time later than the start time.');
+      return;
+    }
+    if (
+      request.isPlannerRequest
+      && request.context.selectedDate
+      && request.context.availableUntil
+      && isJapanTimeWindowExpired(request.context.selectedDate, request.context.availableUntil)
+    ) {
+      setSuggestions([]);
+      setIsSamplePlan(false);
+      setFailedRequest(null);
+      setPlannerError('There is no time left in your selected window for today in Japan. Choose a later date or extend your end time.');
+      return;
+    }
 
     if (!retryRequest) {
       setMessages((previous) => [...previous, {
@@ -113,13 +178,79 @@ export default function AiChatAssistant({
     setSelectedSuggestionIds([]);
     setSuggestionsAdded(false);
     setRequestError('');
+    setFallbackExplanation('');
+    setLocationLookupStatus('');
+    setIsSamplePlan(false);
     setFailedRequest(null);
     setPlannerError('');
     setIsSending(true);
 
     try {
-      const result = await requestAiSuggestions(request);
+      const aiOutcome = await requestWithLocalFallback(
+        async () => {
+          const result = await requestAiSuggestions(request);
+          if (request.isPlannerRequest && result.suggestions.length === 0) {
+            throw new Error('The AI server returned no itinerary suggestions.');
+          }
+          return result;
+        },
+        () => generateFallbackPlan({
+          regions: [selectedRegion],
+          keywords: request.context.interests ?? [request.message],
+          budget: requestBudget,
+          availableFrom: request.context.availableFrom ?? availableFrom,
+          availableUntil: request.context.availableUntil ?? availableUntil,
+          days: 1,
+          startDate: request.context.selectedDate,
+          maxActivitiesPerDay: 3,
+        }),
+      );
+      if (aiOutcome.kind === 'fallback') {
+        logError('Failed to get AI travel suggestions', new Error(aiOutcome.reason), 'AiChatAssistant.sendToConsultant');
+        const dayActivities = aiOutcome.plan.activities.map((activity) => ({
+          ...activity,
+          dayNumber: selectedDay,
+        }));
+        setIsLocatingPlaces(true);
+        const locatedActivities = await resolveActivityLocations(
+          dayActivities,
+          () => selectedRegion,
+          (locationError, activity) => logError(
+            'Failed to find a map location for a consultant suggestion',
+            locationError,
+            `AiChatAssistant.locate.${activity.id}`,
+          ),
+        );
+        setSuggestions(locatedActivities);
+        setSelectedSuggestionIds(locatedActivities.map((activity) => activity.id));
+        const locatedCount = locatedActivities.filter((activity) =>
+          Number.isFinite(activity.latitude) && Number.isFinite(activity.longitude),
+        ).length;
+        setLocationLookupStatus(locatedCount === locatedActivities.length
+          ? 'Map locations found for every suggestion.'
+          : `${locatedCount} of ${locatedActivities.length} suggestions have map coordinates; walking optimization needs at least two.`);
+        setFallbackExplanation(aiOutcome.plan.explanation);
+        setIsSamplePlan(true);
+        setRequestError(aiOutcome.reason);
+        setFailedRequest(request);
+        return;
+      }
+      const result = aiOutcome.result;
 
+      const dayActivities = result.suggestions.map((activity) => ({
+        ...activity,
+        dayNumber: selectedDay,
+      }));
+      setIsLocatingPlaces(true);
+      const locatedActivities = await resolveActivityLocations(
+        dayActivities,
+        () => selectedRegion,
+        (locationError, activity) => logError(
+          'Failed to find a map location for a consultant suggestion',
+          locationError,
+          `AiChatAssistant.locate.${activity.id}`,
+        ),
+      );
       setMessages((previous) => [
         ...previous,
         {
@@ -129,13 +260,20 @@ export default function AiChatAssistant({
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);
-      setSuggestions(result.suggestions);
-      setSelectedSuggestionIds(result.suggestions.map((activity) => activity.id));
+      setSuggestions(locatedActivities);
+      setSelectedSuggestionIds(locatedActivities.map((activity) => activity.id));
+      const locatedCount = locatedActivities.filter((activity) =>
+        Number.isFinite(activity.latitude) && Number.isFinite(activity.longitude),
+      ).length;
+      setLocationLookupStatus(locatedCount === locatedActivities.length
+        ? 'Map locations found for every suggestion.'
+        : `${locatedCount} of ${locatedActivities.length} suggestions have map coordinates; walking optimization needs at least two.`);
     } catch (error) {
       logError('Failed to get AI travel suggestions', error, 'AiChatAssistant.sendToConsultant');
       setRequestError(error instanceof Error ? error.message : 'Could not contact the AI service. Please try again.');
       setFailedRequest(request);
     } finally {
+      setIsLocatingPlaces(false);
       setIsSending(false);
     }
   };
@@ -144,23 +282,41 @@ export default function AiChatAssistant({
     event.preventDefault();
     const startMinutes = Number(availableFrom.slice(0, 2)) * 60 + Number(availableFrom.slice(3));
     const endMinutes = Number(availableUntil.slice(0, 2)) * 60 + Number(availableUntil.slice(3));
+    const budgetAmount = Number(budget);
+    if (!Number.isFinite(budgetAmount) || budgetAmount < 0 || budgetAmount > 1_000_000_000) {
+      setPlannerError('Enter a valid budget between ¥0 and ¥1,000,000,000.');
+      return;
+    }
     if (endMinutes <= startMinutes) {
       setPlannerError('End time must be later than start time.');
       return;
     }
+    if (!interests.trim()) {
+      setPlannerError('Enter a keyword or theme for your plan.');
+      return;
+    }
     setPlannerError('');
-    const budgetAmount = Number(budget);
     const focus = interests.trim();
     void sendToConsultant(
-      `Suggest up to 3 activities for one day in ${selectedRegion}, Japan, focused on ${focus}. Keep descriptions brief.`,
-      { budget: budgetAmount, availableFrom, availableUntil },
+      `Suggest up to 3 activities for Day ${selectedDay} (${formatTripDate(addDaysToDate(tripStartDate, selectedDay - 1))}) in ${selectedRegion}, Japan, focused on ${focus}. Keep descriptions brief and do not plan for another day.`,
+      {
+        budget: budgetAmount,
+        availableFrom,
+        availableUntil,
+        interests: [focus],
+        selectedDay,
+        selectedDate: addDaysToDate(tripStartDate, selectedDay - 1),
+      },
     );
   };
 
   const handleAddSuggestions = (activities: Activity[]) => {
     safeSync(() => {
       if (activities.length === 0) return null;
-      onAddGeneratedActivities(activities);
+      onAddGeneratedActivities(activities.map((activity) => ({
+        ...activity,
+        dayNumber: selectedDay,
+      })));
       setSuggestionsAdded(true);
       setShowSuccessToast(true);
       setTimeout(() => setShowSuccessToast(false), 2000);
@@ -198,7 +354,9 @@ export default function AiChatAssistant({
         </button>
         <div className="ai-chat__identity">
           <h2 className="ai-chat__title">AI Travel Consultant</h2>
-          <p className="ai-chat__subtitle">{selectedRegion || tripDestination || 'Japan'} Planner</p>
+          <p className="ai-chat__subtitle">
+            {selectedRegion || tripDestination || 'Japan'} · Day {selectedDay} · {formatTripDate(addDaysToDate(tripStartDate, selectedDay - 1))}
+          </p>
         </div>
         <div className="ai-chat__avatar">
           <Sparkles className="ai-chat__avatar-icon" />
@@ -229,6 +387,9 @@ export default function AiChatAssistant({
                 setSuggestionsAdded(false);
                 setPlannerError('');
                 setRequestError('');
+                setFallbackExplanation('');
+                setIsSamplePlan(false);
+                setLocationLookupStatus('');
                 setFailedRequest(null);
               }}
             >
@@ -239,8 +400,35 @@ export default function AiChatAssistant({
             </select>
           </label>
           <label>
+            Itinerary day
+            <select
+              value={selectedDay}
+              disabled={isSending}
+              onChange={(event) => {
+                const day = Number(event.target.value);
+                if (!Number.isInteger(day) || day < 1 || day > dayCount) return;
+                onSelectDay(day);
+                setSuggestions([]);
+                setSelectedSuggestionIds([]);
+                setSuggestionsAdded(false);
+                setPlannerError('');
+                setRequestError('');
+                setFallbackExplanation('');
+                setIsSamplePlan(false);
+                setLocationLookupStatus('');
+                setFailedRequest(null);
+              }}
+            >
+              {Array.from({ length: dayCount }, (_, index) => index + 1).map((day) => (
+                <option key={day} value={day}>
+                  Day {day} · {formatTripDate(addDaysToDate(tripStartDate, day - 1))}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             Budget (¥)
-            <input type="number" min="0" required value={budget} onChange={(event) => setBudget(event.target.value)} />
+            <input type="number" min="0" max="1000000000" required value={budget} onChange={(event) => setBudget(event.target.value)} />
           </label>
           <div className="ai-chat__planner-times">
             <label>
@@ -253,7 +441,7 @@ export default function AiChatAssistant({
             </label>
           </div>
           <label>
-            Keyword or theme for a one-day plan
+            Keyword or theme for the selected day
             <input required value={interests} onChange={(event) => setInterests(event.target.value)} placeholder="e.g. halal food, shopping, gardens" />
           </label>
           {plannerError && <p className="ai-chat__planner-error" role="alert">{plannerError}</p>}
@@ -295,12 +483,23 @@ export default function AiChatAssistant({
                 disabled={isSending}
                 onClick={() => { void sendToConsultant(failedRequest.message, undefined, failedRequest); }}
               >
-                Retry
+                Retry with AI
               </button>
             )}
           </div>
         )}
-        {isSending && <p className="ai-chat__message-copy" role="status">Thinking of ideas that fit your request…</p>}
+        {isSamplePlan && (
+          <section className="ai-chat__sample-notice" role="status">
+            <strong>Sample plan (AI unavailable)</strong>
+            <p>{fallbackExplanation}</p>
+            <p>Prices, hours, and halal status are estimates to confirm with the venue. Halal certification is not asserted.</p>
+          </section>
+        )}
+        {isSending && (
+          <p className="ai-chat__message-copy" role="status">
+            {isLocatingPlaces ? 'Finding map locations for the suggestions…' : 'Thinking of ideas that fit your request…'}
+          </p>
+        )}
         {suggestions.length > 0 && (
           <section className="ai-chat__suggestions">
             <h3>
@@ -308,6 +507,7 @@ export default function AiChatAssistant({
               <span>Up to 3 · select any combination</span>
             </h3>
             <p className="ai-chat__suggestion-hint">Drag to reorder · adjust each stop’s time before adding.</p>
+            {locationLookupStatus && <p className="ai-chat__suggestion-hint" role="status">{locationLookupStatus}</p>}
             {suggestions.map((activity, index) => {
               const [startTime, endTime] = getTimeInputs(activity.timeRange);
               return (
@@ -346,6 +546,9 @@ export default function AiChatAssistant({
                     <strong>{activity.title}</strong>
                     <span>{activity.description}</span>
                     <b>{activity.costLabel}</b>
+                    {activity.sourceUrl && (
+                      <a href={activity.sourceUrl} target="_blank" rel="noreferrer">Place source</a>
+                    )}
                     <div className="ai-chat__suggestion-time-fields">
                       <label>
                         From

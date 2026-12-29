@@ -49,6 +49,7 @@ export interface Activity {
   costLabel: string;
   costAmount: number;
   locationName?: string;
+  sourceUrl?: string;
   latitude?: number;
   longitude?: number;
   dayNumber?: number;

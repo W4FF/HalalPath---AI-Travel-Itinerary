@@ -1,6 +1,19 @@
+import { formatJapanTime, getJapanDateKey } from './prayerTime';
+
 export function getTodayDateString(): string {
   const today = new Date();
   return formatDateString(today);
+}
+
+export function isJapanTimeWindowExpired(dateString: string, endTime: string, now = new Date()): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString) || !/^([01]\d|2[0-3]):([0-5]\d)$/.test(endTime)) {
+    return false;
+  }
+  if (dateString !== getJapanDateKey(now)) return false;
+
+  const endMinutes = Number(endTime.slice(0, 2)) * 60 + Number(endTime.slice(3));
+  const [hours, minutes] = formatJapanTime(now).split(':').map(Number);
+  return endMinutes <= hours * 60 + minutes;
 }
 
 export function isDateString(value: unknown): value is string {

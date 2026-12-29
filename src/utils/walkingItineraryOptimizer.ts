@@ -184,7 +184,8 @@ function nearestInsertion(
 function isFlexibleActivity(activity: Activity): boolean {
   return (activity.category === 'Sightseeing'
     || activity.category === 'Dining'
-    || activity.category === 'Halal Food')
+    || activity.category === 'Halal Food'
+    || activity.category === 'Shopping')
     && activity.fixedTime !== true
     && parseActivityTimeRange(activity.timeRange) !== null;
 }
